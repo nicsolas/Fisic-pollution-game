@@ -744,6 +744,7 @@ bool CalibrationModalState::ConfirmClean(Machine& machine, EcoSystem& ecosystem)
     machine.stabilizer_value = stabilizer_value;
     machine.state = MachineState::CleanActive;
     machine.approach = CalibrationApproach::CleanSlow;
+    machine.calibrated_in_hard_mode = hard_physics_mode;
     modal_stage = InquiryStage::Resolved;
     is_open = false;
 
@@ -780,6 +781,7 @@ bool CalibrationModalState::ConfirmRisky(Machine& machine, EcoSystem& ecosystem)
     machine.stabilizer_value = stabilizer_value;
     machine.state = MachineState::CleanActive;
     machine.approach = CalibrationApproach::RiskyEfficient;
+    machine.calibrated_in_hard_mode = hard_physics_mode;
     modal_stage = InquiryStage::Resolved;
     is_open = false;
 
@@ -804,6 +806,7 @@ void CalibrationModalState::TriggerBypass(Machine& machine, EcoSystem& ecosystem
 
     machine.state = MachineState::BypassedDirty;
     machine.approach = CalibrationApproach::DirtyImmediate;
+    machine.calibrated_in_hard_mode = false;
     modal_stage = InquiryStage::Resolved;
     is_open = false;
 

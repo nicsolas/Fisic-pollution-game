@@ -128,6 +128,10 @@ void AddZoneBorder(std::vector<std::uint8_t>& cells, int rows, int cols, TileId 
     // Vasca riflettente a sud-ovest
     FillRectFlat(cells, kR, kC, 21, 23, 2, 7, TileId::Water);
 
+    // Portale Rifugio di Elena - Loggia dell'Alba (r=18, c=6..7)
+    SetCellFlat(cells, kR, kC, 18, 6, TileId::StructurePortal);
+    SetCellFlat(cells, kR, kC, 18, 7, TileId::StructurePortal);
+
     // Alcova Orientale dell'Iscrizione & Reliquia protetta dal SolarGate (col 28)
     FillRectFlat(cells, kR, kC, 1, 10, 28, 28, TileId::RuinsWall);
     FillRectFlat(cells, kR, kC, 15, 24, 28, 28, TileId::RuinsWall);
@@ -327,6 +331,10 @@ void AddZoneBorder(std::vector<std::uint8_t>& cells, int rows, int cols, TileId 
 
 [[nodiscard]] Tilemap CreateGeothermalChamberMap(float tile_size) {
     return BuildStructurePuzzleMap(StructureId::GeothermalChamber, tile_size);
+}
+
+[[nodiscard]] Tilemap CreateElenaWorkshopMap(float tile_size) {
+    return BuildStructurePuzzleMap(StructureId::ElenaWorkshop, tile_size);
 }
 
 } // namespace
@@ -530,7 +538,7 @@ std::vector<ZoneGateway> Tilemap::ZoneGateways(ZoneId zone, float tile_size) {
 TileCoord Tilemap::DefaultZoneSpawnTile(ZoneId zone) noexcept {
     switch (zone) {
         case ZoneId::DawnTerraces:
-            return {18, 6};
+            return {19, 10};
         case ZoneId::CanalQuarter:
             return {17, 17};
         case ZoneId::WindPlateau:
@@ -544,7 +552,7 @@ TileCoord Tilemap::DefaultZoneSpawnTile(ZoneId zone) noexcept {
         case ZoneId::Count:
             break;
     }
-    return {18, 6};
+    return {19, 10};
 }
 
 Tilemap Tilemap::CreateOverworldMap(float tile_size) {
@@ -559,6 +567,8 @@ Tilemap Tilemap::CreateStructureMap(StructureId structure_id, float tile_size) {
             return CreatePendulumTowerMap(tile_size);
         case StructureId::GeothermalChamber:
             return CreateGeothermalChamberMap(tile_size);
+        case StructureId::ElenaWorkshop:
+            return CreateElenaWorkshopMap(tile_size);
         case StructureId::Count:
             break;
     }

@@ -193,6 +193,7 @@ struct Machine {
     bool unlocked = true;
     bool allow_bypass = true;
     bool prompt_visible = false;
+    bool calibrated_in_hard_mode = false;
 
     [[nodiscard]] static Machine CreateDefaultSolar(Vec2 pos = {552.0f, 1416.0f}) noexcept;
     [[nodiscard]] static Machine CreateDefaultHydro(Vec2 pos = {648.0f, 648.0f}) noexcept;

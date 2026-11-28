@@ -912,6 +912,8 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
         !ctx.world.interlude.active &&
         (journal == nullptr || !journal->IsOpen()) &&
         !ctx.world.calibration_modal.is_open &&
+        !ctx.world.workshop_blackboard_open &&
+        !ctx.world.workshop_fast_travel_open &&
         ctx.world.story.HasActiveDialogue() &&
         (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
          IsKeyPressed(KEY_E) || IsKeyPressed(KEY_SPACE) ||
@@ -926,6 +928,8 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
     if (!is_open_ &&
         !ctx.world.interlude.active &&
         (journal == nullptr || !journal->IsOpen()) &&
+        !ctx.world.workshop_blackboard_open &&
+        !ctx.world.workshop_fast_travel_open &&
         settings.compact_tutorial && ctx.world.story.HasActiveDialogue() &&
         ctx.world.story.LineElapsed() > 3.2f) {
         ctx.world.story.AdvanceDialogue();
@@ -933,7 +937,7 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
 
     const bool on_title = IsTitleStateActive(ctx);
 
-    // Priorita' ESC / START(+): Intramezzo (salta) -> Calibrazione -> Diario [H/J] -> Menu di Pausa / Impostazioni
+    // Priorita' ESC / START(+): Intramezzo (salta) -> Calibrazione -> Overlay Laboratorio -> Diario [H/J] -> Menu di Pausa / Impostazioni
     if (menu_in.pause_pressed) {
         if (!is_open_) {
             if (ctx.world.interlude.active) {
@@ -947,6 +951,13 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
             if (ctx.world.calibration_modal.is_open) {
                 ctx.world.calibration_modal.Cancel();
                 ctx.block_state_input_this_frame = true;
+                return false;
+            }
+            if (ctx.world.workshop_blackboard_open || ctx.world.workshop_fast_travel_open) {
+                ctx.world.workshop_blackboard_open = false;
+                ctx.world.workshop_fast_travel_open = false;
+                ctx.block_state_input_this_frame = true;
+                PlayUiSfx(SfxId::UiClick, 0.45f, 0.96f);
                 return false;
             }
             if (journal != nullptr && journal->IsOpen()) {

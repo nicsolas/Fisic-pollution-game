@@ -170,6 +170,41 @@ void DrawSavedZoneBackdrop(const eco::SaveSummary& save, int w, int h, float t) 
             DrawLineEx(pivot, bob, 4.0f, pal::kBronzeBright);
             DrawCircleV(bob, 28.0f, pal::kBronze);
             DrawCircleV(bob, 14.0f, accent);
+        } else if (save.structure == eco::StructureId::ElenaWorkshop) {
+            // Rifugio di Elena - Loggia dell'Alba: volte in travertino dorato, finestre panoramiche,
+            // Lavagna delle Sei Leggi, Galleria delle 4 Ere e Tavolo Geodetico
+            for (int wx = 140; wx <= 1040; wx += 300) {
+                DrawRectangle(wx - 48, 110, 96, 220, Color{24, 42, 58, 225});
+                DrawCircle(wx, 110, 48.0f, Color{24, 42, 58, 225});
+                DrawRingLines({static_cast<float>(wx), 110.0f}, 46.0f, 52.0f, 180.0f, 360.0f, 20, pal::kBronzeBright);
+                DrawRectangleLines(wx - 48, 110, 96, 220, pal::kBronzeBright);
+                DrawTriangle(
+                    {static_cast<float>(wx - 36), 130.0f},
+                    {static_cast<float>(wx - 110), static_cast<float>(h)},
+                    {static_cast<float>(wx + 85), static_cast<float>(h)},
+                    pal::WithAlpha(pal::kAmberGlow, 28));
+            }
+            // Lavagna d'ardesia a sinistra
+            const Rectangle board{110.0f, 340.0f, 210.0f, 130.0f};
+            DrawRectangleRec(board, Color{18, 26, 34, 245});
+            DrawRectangleLinesEx(board, 3.0f, pal::kBronzeBright);
+            for (int q = 0; q < 6; ++q) {
+                const float qx = board.x + 14.0f + static_cast<float>(q % 3) * 64.0f;
+                const float qy = board.y + 16.0f + static_cast<float>(q / 3) * 50.0f;
+                DrawRectangleLines(static_cast<int>(qx), static_cast<int>(qy), 54, 40, pal::WithAlpha(accent, 175));
+            }
+            // Teche delle Reliquie al centro e Tavolo Geodetico a destra
+            for (int p = 0; p < 8; ++p) {
+                const int px = 390 + p * 64;
+                DrawRectangle(px, 470, 28, 90, wall);
+                DrawRectangleLines(px, 470, 28, 90, pal::kBronze);
+                const float bob = std::sin(t * 2.4f + static_cast<float>(p) * 0.7f) * 4.0f;
+                DrawCircleV({static_cast<float>(px + 14), 450.0f + bob}, 7.0f, pal::WithAlpha(accent, 215));
+            }
+            const Vector2 geo{1045.0f, 475.0f};
+            DrawCircleLines(static_cast<int>(geo.x), static_cast<int>(geo.y), 54.0f, pal::kJadeGlow);
+            DrawCircleLines(static_cast<int>(geo.x), static_cast<int>(geo.y), 34.0f, pal::kBronzeBright);
+            DrawCircleV(geo, 8.0f, pal::kAmberGlow);
         } else {
             // Camera Geotermica: colonne di basalto, archi in rame e vapori termali
             for (int bx = 40; bx < w; bx += 160) {
@@ -557,14 +592,42 @@ void TitleState::Draw() {
             14,
             pal::kParchmentText);
 
+        const char* pure_tag =
+            save_summary_.pure_physics_mastery
+                ? "   |   MAESTRO FISICA PURA (6/6)"
+                : ((save_summary_.hard_physics_mode || save_summary_.hard_mode_monuments > 0)
+                       ? TextFormat("   |   FISICA PURA (%d/6)", save_summary_.hard_mode_monuments)
+                       : "");
         const char* stats_line = TextFormat(
             "Monumenti attivi: %d/5   |   Reliquie: %d/%d   |   Foschia: %d%%%s",
             save_summary_.monuments_active,
             save_summary_.relics_found,
             save_summary_.total_relics,
             static_cast<int>(std::lround(save_summary_.pollution_level)),
-            save_summary_.hard_physics_mode ? "   |   FISICA PURA" : "");
+            pure_tag);
         DrawTextShadow(stats_line, 334, 352, 14, Color{236, 208, 138, 255});
+
+        if (save_summary_.pure_physics_mastery || save_summary_.hard_physics_mode) {
+            const char* badge_txt = save_summary_.pure_physics_mastery
+                                        ? "SIGILLO FISICA PURA"
+                                        : "MOD. FISICA PURA";
+            const int bw = MeasureUiText(badge_txt, 11) + 16;
+            const Rectangle badge_rect{
+                save_card.x + save_card.width - static_cast<float>(bw) - 14.0f,
+                save_card.y + 34.0f,
+                static_cast<float>(bw),
+                20.0f
+            };
+            const Color bcol = save_summary_.pure_physics_mastery ? pal::kAmberGlow : pal::kJadeGlow;
+            DrawRectangleRec(badge_rect, Color{20, 32, 44, 240});
+            DrawRectangleLinesEx(badge_rect, 1.4f, bcol);
+            DrawTextShadow(
+                badge_txt,
+                static_cast<int>(badge_rect.x) + 8,
+                static_cast<int>(badge_rect.y) + 4,
+                11,
+                bcol);
+        }
     }
 
     // 4. Menu principale interattivo (con selettore diretto Modalita' Standard / Fisica Pura)

@@ -144,6 +144,12 @@ namespace {
         return {"Conca di Meridia risvegliata", "Esplora i distretti o apri [H] Diario / [J] Codex"};
     }
     if (world.current_mode == eco::GameMode::Structure) {
+        if (world.active_structure == eco::StructureId::ElenaWorkshop) {
+            return {
+                "Rifugio di Elena - Studio e Spedizione",
+                "Consulta Lavagna delle Leggi [E], Teche Reliquie [E] o Tavolo Geodetico [E]"
+            };
+        }
         if (world.GetMachine(eco::MachineType::SolarArray).state == eco::MachineState::Broken) {
             return {"Esci verso Meridia", "Torna all'Uscita sulla sinistra e raggiungi prima l'Eliostato Solare"};
         }
@@ -496,7 +502,9 @@ void DrawVerticalSliceSummaryCard(const eco::WorldContext& world) {
 } // namespace
 
 void DrawStoryLayer(eco::WorldContext& world) {
-    if (world.calibration_modal.is_open) {
+    if (world.calibration_modal.is_open ||
+        world.workshop_blackboard_open ||
+        world.workshop_fast_travel_open) {
         return;
     }
     const eco::StoryDirector& story = world.story;
@@ -545,7 +553,8 @@ void DrawStoryLayer(eco::WorldContext& world) {
     }
 
     // 1b. Riepilogo non invasivo del Primo Ciclo (Vertical Slice) quando completata
-    if (!world.calibration_modal.is_open && !world.simulation_completed) {
+    if (!world.calibration_modal.is_open && !world.simulation_completed &&
+        world.ActiveLocation() != eco::LocationId::ElenaWorkshop) {
         DrawVerticalSliceSummaryCard(world);
     }
 
@@ -597,9 +606,11 @@ void DrawStoryLayer(eco::WorldContext& world) {
         const int relics_found = world.collectibles.CollectedCount();
         const int total_relics = world.collectibles.TotalCount();
         const bool true_ending = clean_ending && relics_found >= eco::kRelicsForTrueEnding;
+        const bool pure_physics = world.IsPurePhysicsMasteryEarned() ||
+                                  (world.hard_physics_mode && clean_ending);
 
         std::vector<std::string> ending_lines =
-            eco::EndingText(clean_ending, relics_found, total_relics);
+            eco::EndingText(clean_ending, relics_found, total_relics, pure_physics);
         if (ending_lines.empty()) {
             if (true_ending) {
                 ending_lines = {
@@ -624,18 +635,22 @@ void DrawStoryLayer(eco::WorldContext& world) {
         }
 
         const int w = eco::kWindowWidth;
-        const int card_w = 910;
-        const int card_h = 314;
+        const int card_w = 930;
+        const int card_h = pure_physics ? 352 : 314;
         const int cx = (w - card_w) / 2;
-        const int cy = 388;
+        const int cy = pure_physics ? 352 : 388;
         const Color border_col = true_ending
                                      ? pal::kBronzeBright
                                      : (clean_ending ? pal::kAccentClean : pal::kAccentDirty);
 
         const char* header = true_ending
-                                 ? "EPILOGO - ALBA DI MERIDIA (0 BYPASS | ARCHIVIO COMPLETO)"
+                                 ? (pure_physics
+                                        ? "EPILOGO - ALBA DI MERIDIA (MAESTRO FISICA PURA | ARCHIVIO COMPLETO)"
+                                        : "EPILOGO - ALBA DI MERIDIA (0 BYPASS | ARCHIVIO COMPLETO)")
                                  : (clean_ending
-                                        ? "EPILOGO - RINASCITA DELLA CONCA (0 BYPASS)"
+                                        ? (pure_physics
+                                               ? "EPILOGO - RINASCITA DELLA CONCA (MAESTRO FISICA PURA)"
+                                               : "EPILOGO - RINASCITA DELLA CONCA (0 BYPASS)")
                                         : "EPILOGO - IL PREZZO DELLA FRETTA (FORNACI ATTIVATE)");
 
         DrawPanelWithHeader(
@@ -648,13 +663,33 @@ void DrawStoryLayer(eco::WorldContext& world) {
             header,
             border_col);
 
-        int ly = cy + 54;
+        if (pure_physics) {
+            const char* badge_lbl = "FISICA PURA CERTIFICATA (6/6)";
+            const int bw = MeasureUiText(badge_lbl, 11) + 16;
+            const Rectangle badge_r{
+                static_cast<float>(cx + card_w - bw - 16),
+                static_cast<float>(cy + 10),
+                static_cast<float>(bw),
+                22.0f
+            };
+            DrawRectangleRec(badge_r, Color{24, 36, 48, 245});
+            DrawRectangleLinesEx(badge_r, 1.5f, pal::kAmberGlow);
+            DrawTextShadow(badge_lbl, static_cast<int>(badge_r.x) + 8, static_cast<int>(badge_r.y) + 5, 11, pal::kAmberGlow);
+        }
+
+        int ly = cy + 52;
         const int max_line_w = card_w - 56;
-        const int content_bottom_limit = cy + card_h - 46;
-        for (std::size_t i = 0; i < ending_lines.size() && ly + 18 <= content_bottom_limit; ++i) {
+        const int content_bottom_limit = cy + card_h - 44;
+        for (std::size_t i = 0; i < ending_lines.size() && ly + 17 <= content_bottom_limit; ++i) {
+            const bool is_pure_line =
+                ContainsIgnoreCase(ending_lines[i], "SIGILLO DEL CALCOLO PURO") ||
+                ContainsIgnoreCase(ending_lines[i], "FISICA PURA");
+            const Color line_col = (i == 0)
+                                       ? pal::kBronzeBright
+                                       : (is_pure_line ? pal::kAmberGlow : pal::kParchmentText);
             const auto wrapped = WrapTextToWidth(ending_lines[i], max_line_w, 15);
             for (const auto& wl : wrapped) {
-                if (ly + 18 > content_bottom_limit) {
+                if (ly + 17 > content_bottom_limit) {
                     break;
                 }
                 DrawTextShadow(
@@ -662,10 +697,10 @@ void DrawStoryLayer(eco::WorldContext& world) {
                     cx + 28,
                     ly,
                     15,
-                    (i == 0) ? pal::kBronzeBright : pal::kParchmentText);
-                ly += 22;
+                    line_col);
+                ly += 20;
             }
-            ly += 3;
+            ly += 2;
         }
 
         DrawDivider(cx + 24, cy + card_h - 38, card_w - 48, border_col);
@@ -1118,6 +1153,28 @@ void JournalOverlay::DrawOverlay(const AppContext& ctx) const {
         static_cast<int>(modal.y + 70.0f),
         13,
         pal::kBronzeBright);
+
+    // Badge Modalita' Fisica Pura / Maestria Empirica nell'intestazione del Diario
+    if (ctx.world.IsPurePhysicsMasteryEarned() ||
+        ctx.world.hard_physics_mode ||
+        ctx.world.HardModeMonumentsCount() > 0) {
+        const bool mastery = ctx.world.IsPurePhysicsMasteryEarned();
+        const char* pure_lbl = mastery
+                                   ? "MAESTRO FISICA PURA (6/6)"
+                                   : TextFormat("FISICA PURA (%d/6)", ctx.world.HardModeMonumentsCount());
+        const Rectangle pure_pill{modal.x + 834.0f, modal.y + 56.0f, 122.0f, 32.0f};
+        const Color pcol = mastery ? pal::kAmberGlow : pal::kJadeGlow;
+        DrawRectangleRec(pure_pill, Color{16, 28, 40, 238});
+        DrawRectangleLinesEx(pure_pill, 1.3f, pcol);
+        const std::string fitted_pure = FitTextToWidth(pure_lbl, 110, 11);
+        const int pw = MeasureUiText(fitted_pure.c_str(), 11);
+        DrawTextShadow(
+            fitted_pure.c_str(),
+            static_cast<int>(pure_pill.x + (pure_pill.width - static_cast<float>(pw)) * 0.5f),
+            static_cast<int>(pure_pill.y) + 10,
+            11,
+            pcol);
+    }
 
     // Pulsante Chiudi [ESC]
     const Rectangle close_btn{modal.x + modal.width - 134.0f, modal.y + 54.0f, 110.0f, 34.0f};

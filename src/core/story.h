@@ -59,6 +59,11 @@ enum class StoryEvent : int {
     BioPlanterSeeded,
     LaminarFordOpened,
     VerticalSliceSynthesis,
+    EnteredWorkshop,
+    WorkshopChalkboardRead,
+    WorkshopRelicInspect,
+    WorkshopFastTravelUsed,
+    PurePhysicsMasteryUnlocked,
     Count
 };
 
@@ -131,6 +136,10 @@ struct StorySnapshot {
     bool has_hydraulic_diary = false;
     bool has_sluice_stele = false;
     bool has_farewell_prism = false;
+    bool entered_workshop = false;
+    bool hard_physics_mode = false;
+    bool pure_physics_mastery = false;
+    int visited_zones_count = 1;
 };
 
 // --- Contenuti narrativi (src/core/story_content.cpp, proprietario: @narratore) ---
@@ -139,7 +148,7 @@ struct StorySnapshot {
 [[nodiscard]] Objective ObjectiveFor(Chapter c, const StorySnapshot& s);
 [[nodiscard]] std::vector<std::string> IntroCrawl();
 [[nodiscard]] std::vector<std::string> EndingText(
-    bool clean_path, int relics_found, int total_relics);
+    bool clean_path, int relics_found, int total_relics, bool hard_physics_mode = false);
 [[nodiscard]] ZoneInterludeText ZoneInterludeCopy(ZoneId from, ZoneId to) noexcept;
 [[nodiscard]] std::vector<ZoneLandmarkCopy> ZoneLandmarks(ZoneId zone);
 

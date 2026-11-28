@@ -83,6 +83,9 @@ namespace {
         }
     }
     const eco::ZoneId zone = overworld.active_zone;
+    if (zone == eco::ZoneId::DawnTerraces) {
+        return eco::StructureId::ElenaWorkshop;
+    }
     if (zone == eco::ZoneId::WindPlateau) {
         return eco::StructureId::PendulumTower;
     }
@@ -1199,33 +1202,85 @@ void DrawObservationNodeProp(const eco::ObservationNode& node, float poll, float
     DrawEllipse(static_cast<int>(x + 3.0f), static_cast<int>(y + 11.0f), 16.0f, 6.0f, Color{0, 0, 0, 108});
 
     if (node.location == eco::LocationId::Overworld && node.zone == eco::ZoneId::DawnTerraces) {
-        // Stazione Gnomonica / Meridiana di Bronzo Antico
-        DrawPoly({x, y + 4.0f}, 8, 15.0f, 22.5f, pal::WorldColor(Color{96, 84, 68, 255}, pal::kTravertineLight, poll));
-        DrawPolyLines({x, y + 4.0f}, 8, 15.0f, 22.5f, pal::kBronzeBright);
+        // 1. Stazione Gnomonica / Meridiana di Lambert (H = 1.20m, S = 1.20m -> 45 deg)
+        DrawPoly({x, y + 4.0f}, 8, 15.5f, 22.5f, pal::WorldColor(Color{96, 84, 68, 255}, pal::kTravertineLight, poll));
+        DrawPolyLines({x, y + 4.0f}, 8, 15.5f, 22.5f, pal::kBronzeBright);
         DrawRing({x, y + 4.0f}, 9.0f, 11.5f, 0.0f, 360.0f, 20, pal::kBronze);
-        // Ombra a 45 deg + stilo in ottone
-        DrawLineEx({x, y + 4.0f}, {x + 9.5f, y + 13.5f}, 2.4f, Color{20, 16, 12, 185});
-        DrawTriangle({x - 2.5f, y + 4.0f}, {x + 2.5f, y + 4.0f}, {x, y - 16.0f}, pal::kBronzeBright);
-        DrawCircleV({x, y - 16.0f}, 3.2f, accent);
-    } else if (node.location == eco::LocationId::Overworld && node.zone == eco::ZoneId::CanalQuarter) {
-        // Idrometro / Leggio Idraulico di Bronzo
-        DrawRectangle(static_cast<int>(x - 10.0f), static_cast<int>(y - 2.0f), 20, 12, pal::kBasaltMid);
-        DrawRectangleLines(static_cast<int>(x - 10.0f), static_cast<int>(y - 2.0f), 20, 12, pal::kBronze);
-        DrawRectangle(static_cast<int>(x - 5.0f), static_cast<int>(y - 22.0f), 10, 20, Color{24, 42, 58, 240});
-        DrawRectangleLines(static_cast<int>(x - 5.0f), static_cast<int>(y - 22.0f), 10, 20, pal::kBronzeBright);
-        for (int t = 0; t < 4; ++t) {
-            const int ty = static_cast<int>(y - 6.0f) - t * 4;
-            DrawLine(static_cast<int>(x - 4.0f), ty, static_cast<int>(x + 3.0f), ty, pal::kStevinoChalk);
+        DrawRing({x, y + 4.0f}, 11.5f, 13.5f, 0.0f, 45.0f, 10, pal::WithAlpha(pal::kPurePhysicsGold, 220));
+        // Ombra proiettata a 45 deg + stilo gnomonico graduato in ottone
+        DrawLineEx({x, y + 4.0f}, {x + 10.5f, y + 14.5f}, 2.6f, Color{20, 16, 12, 195});
+        DrawTriangle({x - 2.5f, y + 4.0f}, {x + 2.5f, y + 4.0f}, {x, y - 17.0f}, pal::kBronzeBright);
+        for (int t = 1; t <= 3; ++t) {
+            const float ty = y + 4.0f - static_cast<float>(t) * 4.5f;
+            DrawLineEx({x - 2.2f, ty}, {x + 2.2f, ty}, 1.2f, pal::kChalkWhite);
         }
+        DrawCircleV({x, y - 17.0f}, 3.2f, accent);
+    } else if ((node.location == eco::LocationId::Overworld && node.zone == eco::ZoneId::CanalQuarter) ||
+               node.location == eco::LocationId::HypogeanCisterns) {
+        // 2. Colonna Piezometrica / Idrometro di Stevino (P = rho * g * h, 98.1 kPa)
+        DrawRectangle(static_cast<int>(x - 11.0f), static_cast<int>(y + 2.0f), 22, 12, pal::kBasaltDark);
+        DrawRectangleLines(static_cast<int>(x - 11.0f), static_cast<int>(y + 2.0f), 22, 12, pal::kBronze);
+        DrawRectangle(static_cast<int>(x - 5.0f), static_cast<int>(y - 22.0f), 10, 24, Color{20, 44, 62, 240});
+        DrawRectangleLines(static_cast<int>(x - 5.0f), static_cast<int>(y - 22.0f), 10, 24, pal::kBronzeBright);
+        DrawLineEx({x, y + 1.0f}, {x, y - 14.0f}, 3.2f, pal::kLaminarSapphire);
+        for (int t = 0; t < 4; ++t) {
+            const int ty = static_cast<int>(y - 3.0f) - t * 5;
+            DrawLine(static_cast<int>(x - 4.0f), ty, static_cast<int>(x + 4.0f), ty, pal::kStevinoChalk);
+        }
+        // Manometro circolare laterale
+        DrawCircleV({x + 8.0f, y - 12.0f}, 4.8f, pal::kBasaltDark);
+        DrawCircleLines(static_cast<int>(x + 8.0f), static_cast<int>(y - 12.0f), 4.8f, pal::kBronzeBright);
+        DrawLineEx({x + 8.0f, y - 12.0f}, {x + 10.5f, y - 14.5f}, 1.5f, accent);
         DrawCircleV({x, y - 24.0f}, 3.5f, accent);
+    } else if ((node.location == eco::LocationId::Overworld && node.zone == eco::ZoneId::WindPlateau) ||
+               node.location == eco::LocationId::PendulumTower) {
+        // 3. Cronografo a Pendolo / Anemometro di Galileo (T0 = 2.840 s, g = 9.81 m/s^2)
+        DrawRectangle(static_cast<int>(x - 12.0f), static_cast<int>(y + 4.0f), 24, 9, pal::kBasaltMid);
+        DrawRectangleLines(static_cast<int>(x - 12.0f), static_cast<int>(y + 4.0f), 24, 9, pal::kBronze);
+        // Montanti ad A del castelletto cronometrico
+        DrawLineEx({x - 9.0f, y + 4.0f}, {x, y - 23.0f}, 2.4f, pal::kBronzeBright);
+        DrawLineEx({x + 9.0f, y + 4.0f}, {x, y - 23.0f}, 2.4f, pal::kBronzeBright);
+        DrawRing({x, y - 13.0f}, 7.5f, 9.5f, 0.0f, 360.0f, 18, pal::WithAlpha(pal::kBronze, 195));
+        const float swing = std::sin(sim_time * 2.21f + static_cast<float>(node.id)) * 6.5f;
+        DrawLineEx({x, y - 22.0f}, {x + swing, y - 4.0f}, 1.8f, pal::kChalkWhite);
+        DrawCircleV({x + swing, y - 4.0f}, 3.6f, pal::kPurePhysicsGold);
+        DrawCircleV({x, y - 24.0f}, 3.2f, accent);
+    } else if (node.location == eco::LocationId::Overworld && node.zone == eco::ZoneId::HangingGardens) {
+        // 4. Banco dei Diapason di Giada — Risonanza di Lorentz (f_rif = 114 Hz, Delta_f = +6 Hz)
+        DrawPoly({x, y + 5.0f}, 6, 14.0f, 30.0f, pal::kBasaltDark);
+        DrawPolyLines({x, y + 5.0f}, 6, 14.0f, 30.0f, pal::kBronzeBright);
+        // Doppio diapason in bronzo e giada
+        DrawLineEx({x, y + 4.0f}, {x, y - 7.0f}, 2.8f, pal::kBronzeBright);
+        DrawLineEx({x - 6.0f, y - 7.0f}, {x + 6.0f, y - 7.0f}, 2.6f, pal::kBronzeBright);
+        DrawLineEx({x - 6.0f, y - 7.0f}, {x - 6.0f, y - 21.0f}, 2.5f, pal::kJadeGlow);
+        DrawLineEx({x + 6.0f, y - 7.0f}, {x + 6.0f, y - 21.0f}, 2.5f, pal::kPurePhysicsGold);
+        const float wave_r = 6.0f + std::fmod(sim_time * 16.0f, 12.0f);
+        DrawRing({x, y - 16.0f}, wave_r, wave_r + 1.6f, 0.0f, 360.0f, 20, pal::WithAlpha(accent, 165));
+        DrawCircleV({x, y - 23.0f}, 3.2f, accent);
+    } else if ((node.location == eco::LocationId::Overworld && node.zone == eco::ZoneId::FumaroleCaldera) ||
+               node.location == eco::LocationId::GeothermalChamber) {
+        // 5. Manometro Differenziale & Termometro di Carnot (T_C = 300 K, eta_C = 50%)
+        DrawRectangle(static_cast<int>(x - 11.0f), static_cast<int>(y + 3.0f), 22, 10, pal::kBasaltDark);
+        DrawRectangleLines(static_cast<int>(x - 11.0f), static_cast<int>(y + 3.0f), 22, 10, pal::kValveCopper);
+        // Doppio cilindro termico: sorgente fredda (T_C azzurro) e calda (T_H ambra/rame)
+        DrawRectangle(static_cast<int>(x - 8.0f), static_cast<int>(y - 17.0f), 6, 20, Color{24, 58, 74, 240});
+        DrawRectangleLines(static_cast<int>(x - 8.0f), static_cast<int>(y - 17.0f), 6, 20, pal::kChalkCyan);
+        DrawRectangle(static_cast<int>(x + 2.0f), static_cast<int>(y - 17.0f), 6, 20, Color{78, 36, 24, 240});
+        DrawRectangleLines(static_cast<int>(x + 2.0f), static_cast<int>(y - 17.0f), 6, 20, pal::kAccentRisky);
+        DrawCircleV({x, y - 21.0f}, 5.5f, pal::kBasaltDark);
+        DrawCircleLines(static_cast<int>(x), static_cast<int>(y - 21.0f), 5.5f, pal::kBronzeBright);
+        DrawLineEx({x, y - 21.0f}, {x + 3.5f, y - 23.5f}, 1.8f, accent);
     } else {
-        // Colonna Piezometrica / Leggio di Stevino (Cisterne Ipogee & Strutture)
-        DrawRectangle(static_cast<int>(x - 11.0f), static_cast<int>(y + 8.0f), 22, 14, pal::kBasaltDark);
-        DrawRectangleLines(static_cast<int>(x - 11.0f), static_cast<int>(y + 8.0f), 22, 14, pal::kBronze);
-        DrawRectangle(static_cast<int>(x - 4.0f), static_cast<int>(y - 18.0f), 8, 26, Color{22, 48, 64, 235});
-        DrawRectangleLines(static_cast<int>(x - 4.0f), static_cast<int>(y - 18.0f), 8, 26, pal::kBronzeBright);
-        DrawLineEx({x, y + 6.0f}, {x, y - 10.0f}, 3.0f, pal::kLaminarSapphire);
-        DrawCircleV({x, y - 20.0f}, 3.8f, accent);
+        // 6. Sestante & Cerchio Armillare dei Cinque Sigilli (Santuario: 360 / 5 = 72 deg)
+        DrawPoly({x, y + 5.0f}, 5, 14.5f, 18.0f, pal::kStoneIvory);
+        DrawPolyLines({x, y + 5.0f}, 5, 14.5f, 18.0f, pal::kBronze);
+        DrawRing({x, y - 11.0f}, 9.5f, 12.0f, 0.0f, 360.0f, 25, pal::kBronzeBright);
+        for (int s = 0; s < 5; ++s) {
+            const float ang = static_cast<float>(s) * (2.0f * eco::kPi / 5.0f) - eco::kPi * 0.5f;
+            DrawLineEx({x, y - 11.0f}, {x + std::cos(ang) * 11.5f, y - 11.0f + std::sin(ang) * 11.5f},
+                       1.6f, pal::SanctuarySealColor(s));
+        }
+        DrawCircleV({x, y - 11.0f}, 3.4f, accent);
     }
 
     DrawRing({x, y + 4.0f}, 17.0f, 19.0f, 0.0f, 360.0f, 24,
@@ -2078,6 +2133,41 @@ void DrawStructurePortalTile(
             DrawLineEx({cx, cy}, {cx + swing, static_cast<float>(ry + tile_px - 8)}, 2.0f, gold_glow);
             DrawCircleV({cx + swing, static_cast<float>(ry + tile_px - 8)}, 3.6f, pal::kBronzeBright);
         }
+    } else if (sid == eco::StructureId::ElenaWorkshop) {
+        // Portale monumentale della Loggia dell'Alba (Rifugio / Laboratorio di Elena)
+        const Color stone = pal::WorldColor(Color{118, 98, 72, 255}, Color{206, 182, 138, 255}, poll);
+        const Color brass = pal::LerpColor(pal::kWorkshopBrassInlay, pal::kPurePhysicsGold, pulse * (0.4f + 0.6f * health));
+        DrawRectangle(rx, ry, tile_px, tile_px, stone);
+        DrawRectangle(rx + pad_l, ry + 7, tile_px - pad_l - pad_r, tile_px - 9, Color{36, 26, 18, 255});
+        // Riflesso caldo della lanterna da studio e scaffalature interne
+        DrawRectangleGradientV(rx + pad_l + 2, ry + 9, tile_px - pad_l - pad_r - 4, tile_px - 12,
+                               pal::WithAlpha(pal::kAmberGlow, static_cast<unsigned char>(125.0f * pulse)),
+                               Color{28, 20, 16, 235});
+        DrawLineEx({static_cast<float>(rx + pad_l), static_cast<float>(ry + 6)},
+                   {static_cast<float>(rx + tile_px - pad_r), static_cast<float>(ry + 6)}, 2.8f, brass);
+        DrawLineEx({static_cast<float>(rx + pad_l), static_cast<float>(ry + tile_px - 2)},
+                   {static_cast<float>(rx + tile_px - pad_r), static_cast<float>(ry + tile_px - 2)}, 2.2f, pal::kJadeGlow);
+        if (!left_is_portal) {
+            DrawRectangle(rx + 1, ry + 5, 5, tile_px - 7, pal::kWorkshopWoodWarm);
+            DrawLineEx({static_cast<float>(rx + 6), static_cast<float>(ry + 6)},
+                       {static_cast<float>(rx + 6), static_cast<float>(ry + tile_px - 2)}, 2.4f, brass);
+            DrawCircleV({static_cast<float>(rx + 4), static_cast<float>(ry + 14)}, 3.4f, pal::kSolarBeamCore);
+        }
+        if (!right_is_portal) {
+            DrawRectangle(rx + tile_px - 6, ry + 5, 5, tile_px - 7, pal::kWorkshopWoodWarm);
+            DrawLineEx({static_cast<float>(rx + tile_px - 6), static_cast<float>(ry + 6)},
+                       {static_cast<float>(rx + tile_px - 6), static_cast<float>(ry + tile_px - 2)}, 2.4f, brass);
+            DrawCircleV({static_cast<float>(rx + tile_px - 4), static_cast<float>(ry + 14)}, 3.4f, pal::kSolarBeamCore);
+        }
+        if (right_is_portal) {
+            // Astrolabio d'ottone e giada sull'architrave centrale della Loggia
+            const float cx = static_cast<float>(rx + tile_px);
+            const float cy = static_cast<float>(ry + 11);
+            DrawCircleV({cx, cy}, 10.5f, pal::kWorkshopWoodDark);
+            DrawRing({cx, cy}, 8.5f, 11.0f, 0.0f, 360.0f, 20, brass);
+            DrawRing({cx, cy}, 4.5f, 6.2f, sim_time * 28.0f, sim_time * 28.0f + 250.0f, 16, pal::kJadeGlow);
+            DrawCircleV({cx, cy}, 2.8f, pal::kSolarBeamCore);
+        }
     } else {
         const Color basalt = pal::WorldColor(Color{62, 50, 46, 255}, Color{78, 84, 94, 255}, poll);
         const Color thermal = pal::LerpColor(
@@ -2318,6 +2408,276 @@ void DrawGeothermalBackdrop(
     for (int x = 70; x < world_w - 90; x += 64) {
         const float glow_r = 4.0f + 2.5f * std::sin(sim_time * 3.2f + static_cast<float>(x) * 0.07f);
         DrawCircle(x, world_h - 98, glow_r, pal::WithAlpha(accent, 155));
+    }
+}
+
+void DrawElenaWorkshopBackdrop(
+    int world_w,
+    int world_h,
+    float parallax_x,
+    float poll,
+    float sim_time,
+    const pal::StructurePalette& sp) {
+    const float health = 1.0f - poll;
+    const Color arch_far = pal::WorldColor(sp.arch_far_sick, sp.arch_far_healthy, poll);
+    const Color arch_near = pal::WorldColor(sp.arch_near_sick, sp.arch_near_healthy, poll);
+    const Color beam_col = pal::WorldColor(sp.liquid_sick, sp.liquid_healthy, poll);
+    const Color sky_top = pal::WorldColor(Color{54, 42, 34, 255}, Color{36, 78, 112, 255}, poll);
+    const Color sky_horizon = pal::WorldColor(Color{98, 74, 52, 255}, Color{246, 198, 114, 255}, poll);
+
+    // 1. Piano Lontano: Grandi Finestre ad Arco Panoramiche sulla Conca di Meridia + Fasci Solari Obliqui
+    const float p_far = parallax_x * 0.40f;
+    for (int i = 0; i < 5; ++i) {
+        const float wx = 210.0f + static_cast<float>(i) * 330.0f - p_far;
+        const float wy = 150.0f;
+        const float ww = 136.0f;
+        const float wh = 270.0f;
+
+        // Cielo della Conca attraverso la vetrata ad arco
+        DrawRectangleGradientV(static_cast<int>(wx - ww * 0.5f), static_cast<int>(wy),
+                               static_cast<int>(ww), static_cast<int>(wh), sky_top, sky_horizon);
+        DrawCircleV({wx, wy}, ww * 0.5f, sky_top);
+
+        // Profilo delle terrazze solari e degli ulivi all'orizzonte
+        const Color hill_col = pal::WorldColor(Color{74, 58, 44, 235}, Color{68, 118, 78, 235}, poll);
+        DrawRectangle(static_cast<int>(wx - ww * 0.5f), static_cast<int>(wy + wh - 56.0f),
+                      static_cast<int>(ww), 56, hill_col);
+        DrawCircleV({wx - 28.0f, wy + wh - 56.0f}, 24.0f, hill_col);
+        DrawCircleV({wx + 24.0f, wy + wh - 52.0f}, 28.0f, pal::ShiftBrightness(hill_col, 12));
+
+        // Raggio solare obliquo che entra dalla vetrata nella Loggia dell'Alba
+        const auto ray_a = static_cast<unsigned char>(24.0f + 36.0f * health);
+        DrawTriangle(
+            {wx - ww * 0.42f, wy + 20.0f},
+            {wx + ww * 0.42f, wy + 20.0f},
+            {wx + 180.0f, static_cast<float>(world_h - 96)},
+            pal::WithAlpha(beam_col, ray_a));
+        DrawTriangle(
+            {wx - ww * 0.42f, wy + 20.0f},
+            {wx + 180.0f, static_cast<float>(world_h - 96)},
+            {wx + 36.0f, static_cast<float>(world_h - 96)},
+            pal::WithAlpha(beam_col, ray_a));
+
+        // Telaio in ottone astronomico e rosone superiore della finestra
+        DrawRing({wx, wy}, ww * 0.48f, ww * 0.54f, 180.0f, 360.0f, 24, pal::kWorkshopBrassInlay);
+        DrawRing({wx, wy}, ww * 0.24f, ww * 0.27f, 0.0f, 360.0f, 20, pal::WithAlpha(pal::kWorkshopBrassInlay, 180));
+        DrawLineEx({wx, wy - ww * 0.48f}, {wx, wy + wh}, 2.2f, pal::WithAlpha(pal::kWorkshopBrassInlay, 175));
+        DrawLineEx({wx - ww * 0.48f, wy + wh * 0.45f}, {wx + ww * 0.48f, wy + wh * 0.45f}, 2.0f,
+                   pal::WithAlpha(pal::kWorkshopBrassInlay, 165));
+        DrawRectangleLinesEx(Rectangle{wx - ww * 0.5f, wy, ww, wh}, 3.5f, arch_near);
+    }
+
+    // 2. Piano Intermedio: Pilastri in Travertino Dorato, Volte in Legno di Cedro e Scaffalature di Pergamene/Cilindri
+    for (int i = -1; i < 8; ++i) {
+        const int px = static_cast<int>(76.0f + static_cast<float>(i) * 240.0f - parallax_x);
+        DrawRectangle(px, 48, 44, world_h - 134, arch_far);
+        DrawRectangle(px + 6, 48, 32, world_h - 134, arch_near);
+        DrawRectangleLines(px + 6, 48, 32, world_h - 134, pal::WithAlpha(pal::kWorkshopBrassInlay, 155));
+
+        // Capitello e arco di volta in legno di cedro e ottone
+        const float arc_cx = static_cast<float>(px + 142);
+        DrawRing({arc_cx, 128.0f}, 102.0f, 110.0f, 195.0f, 345.0f, 24, pal::kWorkshopWoodWarm);
+        DrawRing({arc_cx, 128.0f}, 99.0f, 102.0f, 195.0f, 345.0f, 24, pal::WithAlpha(pal::kWorkshopBrassInlay, 185));
+
+        // Scaffalature da studio ad altezza media con rotoli di pergamena, cilindri d'ottone e vasi botanici
+        const int shelf_x = px + 56;
+        const int shelf_w = 128;
+        for (int s = 0; s < 2; ++s) {
+            const int sy = 250 + s * 86;
+            DrawRectangle(shelf_x, sy, shelf_w, 7, pal::kWorkshopWoodDark);
+            DrawLine(shelf_x, sy, shelf_x + shelf_w, sy, pal::kWorkshopBrassInlay);
+            for (int item = 0; item < 5; ++item) {
+                const std::uint32_t ih = Hash2(i * 7 + item, s + 3, 911);
+                const int ix = shelf_x + 10 + item * 23;
+                if ((ih % 3u) == 0u) {
+                    // Cilindro/fiala d'ottone e giada
+                    DrawRectangle(ix, sy - 18, 10, 18, pal::kBronze);
+                    DrawRectangle(ix + 2, sy - 14, 6, 10, pal::WithAlpha(pal::kJadeGlow, 185));
+                } else if ((ih % 3u) == 1u) {
+                    // Tomi e rotoli di pergamena impilati
+                    DrawRectangle(ix, sy - 15, 14, 15, Color{154, 112, 68, 240});
+                    DrawRectangle(ix + 2, sy - 13, 10, 4, pal::kParchmentText);
+                } else {
+                    // Piccolo vaso in terracotta con pianta aromatica / germoglio d'ulivo bianco
+                    DrawRectangle(ix + 2, sy - 10, 10, 10, Color{168, 94, 58, 245});
+                    DrawCircleV({static_cast<float>(ix + 7), static_cast<float>(sy - 14)}, 6.5f,
+                                health > 0.45f ? pal::kFloraWhiteOliveSilver : pal::kFloraRecoveringSage);
+                }
+            }
+        }
+
+        // Lanterna ad ambra solare sospesa alla chiave di volta
+        const float sway = std::sin(sim_time * 1.4f + static_cast<float>(i)) * 3.5f;
+        const float lx = arc_cx + sway;
+        const float ly = 152.0f;
+        const float pulse = 0.75f + 0.25f * std::sin(sim_time * 3.1f + static_cast<float>(i));
+        DrawLineEx({arc_cx, 48.0f}, {lx, ly - 10.0f}, 1.8f, pal::kWorkshopBrassInlay);
+        DrawCircleV({lx, ly}, 24.0f * pulse, pal::WithAlpha(pal::kAmberGlow, static_cast<unsigned char>(45.0f + 35.0f * health)));
+        DrawPoly({lx, ly}, 6, 9.0f, 30.0f, pal::kWorkshopWoodDark);
+        DrawPolyLines({lx, ly}, 6, 9.0f, 30.0f, pal::kWorkshopBrassInlay);
+        DrawCircleV({lx, ly}, 4.5f, pal::kSolarBeamCore);
+    }
+
+    // Zoccolatura longitudinale in legno di cedro e ottone lungo l'intera Loggia
+    DrawRectangleGradientV(48, world_h - 196, world_w - 96, 100, Color{0, 0, 0, 0},
+                           pal::WithAlpha(pal::kAmberGlow, static_cast<unsigned char>(26.0f + 22.0f * health)));
+    DrawLine(48, world_h - 102, world_w - 48, world_h - 102, pal::WithAlpha(pal::kWorkshopBrassInlay, 145));
+}
+
+// =============================================================================
+// Architettura 2.5D delle 3 Stazioni del Rifugio / Laboratorio di Elena
+// (Cornice Lavagna col 7..11, 4 Arcate Ere col 13..28, Loggia Geodetica col 30..34)
+// =============================================================================
+void DrawElenaWorkshopStationsArchitecture(
+    const eco::WorldContext& world,
+    float ts,
+    float poll,
+    float sim_time) {
+    const float health = 1.0f - poll;
+    const float floor_y = 16.0f * ts; // Riga 16 = pavimento (768 px)
+
+    // 1. STAZIONE OVEST: Cornice Monumentale & Mensola della Lavagna delle Sei Leggi (col 7..11, centro x = 456 px)
+    {
+        const float bx_left = 7.0f * ts;
+        const float bx_right = 12.0f * ts;
+        const float bw = bx_right - bx_left; // 240 px (centro 456 px)
+        const float b_top = 10.4f * ts;
+        const float b_height = floor_y - b_top;
+
+        // Pedana di studio in legno di cedro e intarsi d'ottone a pavimento
+        DrawRectangle(static_cast<int>(bx_left - 12.0f), static_cast<int>(floor_y - 10.0f),
+                      static_cast<int>(bw + 24.0f), 10, pal::kWorkshopWoodDark);
+        DrawRectangleLines(static_cast<int>(bx_left - 12.0f), static_cast<int>(floor_y - 10.0f),
+                           static_cast<int>(bw + 24.0f), 10, pal::kWorkshopBrassInlay);
+
+        // Lesene laterali in legno caldo e timpano scientifico con goniometro d'ottone
+        DrawRectangle(static_cast<int>(bx_left - 6.0f), static_cast<int>(b_top),
+                      static_cast<int>(bw + 12.0f), static_cast<int>(b_height - 10.0f),
+                      Color{36, 28, 22, 185});
+        DrawRectangle(static_cast<int>(bx_left - 8.0f), static_cast<int>(b_top - 10.0f),
+                      static_cast<int>(bw + 16.0f), 12, pal::kWorkshopWoodWarm);
+        DrawRectangleLines(static_cast<int>(bx_left - 8.0f), static_cast<int>(b_top - 10.0f),
+                           static_cast<int>(bw + 16.0f), 12, pal::kWorkshopBrassInlay);
+
+        const float cx = bx_left + bw * 0.5f; // 456.0f
+        DrawRing({cx, b_top - 10.0f}, 18.0f, 22.0f, 180.0f, 360.0f, 18, pal::kWorkshopBrassInlay);
+        DrawCircleV({cx, b_top - 10.0f}, 4.5f, pal::kPurePhysicsGold);
+        DrawTextShadow("LAVAGNA DELLE SEI LEGGI", static_cast<int>(cx) - MeasureUiText("LAVAGNA DELLE SEI LEGGI", 10) / 2,
+                       static_cast<int>(b_top - 9.0f), 10, pal::kParchmentText);
+
+        // Mensola portagessi e strumenti geometrici alla base della lavagna
+        const int ledge_y = static_cast<int>(floor_y - 38.0f);
+        DrawRectangle(static_cast<int>(bx_left + 10.0f), ledge_y, static_cast<int>(bw - 20.0f), 6, pal::kWorkshopWoodWarm);
+        DrawLine(static_cast<int>(bx_left + 10.0f), ledge_y, static_cast<int>(bx_right - 10.0f), ledge_y, pal::kWorkshopBrassInlay);
+        DrawRectangle(static_cast<int>(cx - 38.0f), ledge_y - 3, 10, 3, pal::kChalkWhite);
+        DrawRectangle(static_cast<int>(cx - 22.0f), ledge_y - 3, 10, 3, pal::kChalkCyan);
+        DrawRectangle(static_cast<int>(cx - 6.0f), ledge_y - 3, 10, 3, pal::kChalkAmber);
+        DrawRectangle(static_cast<int>(cx + 10.0f), ledge_y - 3, 10, 3, pal::kChalkEmerald);
+    }
+
+    // 2. STAZIONE CENTRALE: Galleria Vivente delle 4 Ere (col 13..28, 4 arcate da 4 tile = 192 px ciascuna)
+    static constexpr std::array<const char*, 4> kEraArchTitles{{
+        "ERA I - ALBA DELLE OMBRE",
+        "ERA II - ACQUE E SUONO",
+        "ERA III - INVERNO DI PECE",
+        "ERA IV - SIGILLO D'ARMONIA"
+    }};
+    for (int era = 0; era < 4; ++era) {
+        const float ax_left = (13.0f + static_cast<float>(era * 4)) * ts - 18.0f;
+        const float aw = 4.0f * ts - 8.0f; // 184 px centrata sui 4 piedistalli dell'era
+        const float acx = ax_left + aw * 0.5f; // 720, 912, 1104, 1296 px
+        const float a_top = 10.8f * ts;
+        const Color era_col = pal::WorkshopEraColor(era);
+
+        // Contatto luminoso: quante reliquie di questa Era sono state raccolte?
+        int collected_in_era = 0;
+        for (int r = 0; r < 4; ++r) {
+            const auto cid = static_cast<eco::CollectibleId>(era * 4 + r);
+            if (world.collectibles.IsCollected(cid)) {
+                ++collected_in_era;
+            }
+        }
+        const float era_ratio = static_cast<float>(collected_in_era) / 4.0f;
+        const float pulse = 0.72f + 0.28f * std::sin(sim_time * 2.6f + static_cast<float>(era));
+
+        // Nicchia muraria ad arco dietro i 4 piedistalli dell'Era
+        DrawRectangle(static_cast<int>(ax_left), static_cast<int>(a_top + 24.0f),
+                      static_cast<int>(aw), static_cast<int>(floor_y - a_top - 24.0f),
+                      Color{22, 26, 34, 195});
+        DrawRing({acx, a_top + 28.0f}, aw * 0.46f, aw * 0.50f, 180.0f, 360.0f, 24,
+                 pal::LerpColor(pal::kBronze, era_col, 0.45f + 0.55f * era_ratio));
+        DrawRectangleLinesEx(Rectangle{ax_left, a_top + 24.0f, aw, floor_y - a_top - 24.0f},
+                             2.0f, pal::WithAlpha(era_col, static_cast<unsigned char>(110.0f + 120.0f * era_ratio)));
+
+        // Fascio zenitale d'arcata proporzionale alle reliquie esposte nell'Era
+        if (collected_in_era > 0) {
+            const auto glow_a = static_cast<unsigned char>((22.0f + 38.0f * era_ratio) * pulse);
+            DrawRectangleGradientV(static_cast<int>(ax_left + 6.0f), static_cast<int>(a_top + 26.0f),
+                                   static_cast<int>(aw - 12.0f), static_cast<int>(floor_y - a_top - 30.0f),
+                                   pal::WithAlpha(era_col, glow_a), Color{0, 0, 0, 0});
+        }
+
+        // Cartiglio superiore in bronzo con il titolo dell'Era
+        const int plaque_w = static_cast<int>(aw - 10.0f);
+        const int plaque_x = static_cast<int>(acx) - plaque_w / 2;
+        const int plaque_y = static_cast<int>(a_top + 6.0f);
+        DrawRectangle(plaque_x, plaque_y, plaque_w, 18, Color{18, 22, 30, 238});
+        DrawRectangleLines(plaque_x, plaque_y, plaque_w, 18, era_col);
+        const int tw = MeasureUiText(kEraArchTitles[static_cast<std::size_t>(era)], 10);
+        DrawTextShadow(kEraArchTitles[static_cast<std::size_t>(era)],
+                       static_cast<int>(acx) - tw / 2, plaque_y + 4, 10,
+                       collected_in_era == 4 ? era_col : pal::kParchmentText);
+
+        // Guida intarsiata a pavimento sotto i 4 piedistalli dell'Era
+        DrawRectangle(static_cast<int>(ax_left + 4.0f), static_cast<int>(floor_y - 6.0f),
+                      static_cast<int>(aw - 8.0f), 6, pal::kWorkshopWoodDark);
+        DrawLineEx({ax_left + 6.0f, floor_y - 3.0f}, {ax_left + aw - 6.0f, floor_y - 3.0f},
+                   2.2f, pal::WithAlpha(era_col, static_cast<unsigned char>(130.0f + 110.0f * era_ratio)));
+    }
+
+    // 3. STAZIONE EST: Loggia & Cupola del Tavolo Geodetico dei Viaggi Rapidi (col 30..34, centro x = 1560 px)
+    {
+        const float gx_center = 32.5f * ts; // 1560.0f
+        const float gw = 4.2f * ts;         // ~201 px
+        const float gx_left = gx_center - gw * 0.5f;
+        const float g_top = 10.6f * ts;
+        const float pulse = 0.70f + 0.30f * std::sin(sim_time * 3.0f);
+
+        // Nicchia cartografica con anelli meridiani e mappa stellare della Conca a parete
+        DrawRectangle(static_cast<int>(gx_left), static_cast<int>(g_top + 20.0f),
+                      static_cast<int>(gw), static_cast<int>(floor_y - g_top - 20.0f),
+                      Color{18, 28, 38, 205});
+        DrawRectangleLinesEx(Rectangle{gx_left, g_top + 20.0f, gw, floor_y - g_top - 20.0f},
+                             2.2f, pal::kWorkshopBrassInlay);
+
+        // Grande astrolabio/quadrante geodetico murale dietro il tavolo
+        const Vector2 dial_c{gx_center, g_top + 96.0f};
+        DrawCircleV(dial_c, 54.0f, Color{14, 24, 34, 210});
+        DrawRing(dial_c, 50.0f, 54.0f, 0.0f, 360.0f, 32, pal::kWorkshopBrassInlay);
+        DrawRing(dial_c, 34.0f, 36.5f, sim_time * 16.0f, sim_time * 16.0f + 260.0f, 24,
+                 pal::WithAlpha(pal::kGeodesicGridCyan, static_cast<unsigned char>(165.0f * pulse)));
+        for (int z = 0; z < static_cast<int>(eco::ZoneId::Count); ++z) {
+            const float ang = static_cast<float>(z) * (eco::kPi / 3.0f) - eco::kPi * 0.5f;
+            const Vector2 zp{dial_c.x + std::cos(ang) * 42.0f, dial_c.y + std::sin(ang) * 42.0f};
+            const bool visited = world.IsZoneVisited(static_cast<eco::ZoneId>(z));
+            const Color zc = visited ? pal::ZoneAccentColor(static_cast<eco::ZoneId>(z)) : pal::kBronzeDark;
+            DrawLineEx(dial_c, zp, 1.4f, pal::WithAlpha(zc, visited ? 175 : 80));
+            DrawCircleV(zp, visited ? 4.2f : 2.6f, zc);
+        }
+
+        // Cartiglio superiore della stazione di Viaggio Rapido
+        const char* geo_title = "LOGGIA GEODETICA - VIAGGI RAPIDI";
+        const int gtw = MeasureUiText(geo_title, 10);
+        const int gpw = gtw + 18;
+        DrawRectangle(static_cast<int>(gx_center) - gpw / 2, static_cast<int>(g_top + 2.0f), gpw, 18, Color{18, 26, 36, 238});
+        DrawRectangleLines(static_cast<int>(gx_center) - gpw / 2, static_cast<int>(g_top + 2.0f), gpw, 18, pal::kGeodesicGridCyan);
+        DrawTextShadow(geo_title, static_cast<int>(gx_center) - gtw / 2, static_cast<int>(g_top + 6.0f), 10, pal::kChalkCyan);
+
+        // Pedana circolare intarsiata in bronzo e giada alla base del Tavolo Geodetico
+        DrawRectangle(static_cast<int>(gx_left - 8.0f), static_cast<int>(floor_y - 8.0f),
+                      static_cast<int>(gw + 16.0f), 8, pal::kGeodesicTableStone);
+        DrawLineEx({gx_left - 8.0f, floor_y - 7.0f}, {gx_left + gw + 8.0f, floor_y - 7.0f}, 2.4f,
+                   pal::LerpColor(pal::kWorkshopBrassInlay, pal::kGeodesicGridCyan, 0.5f * health));
     }
 }
 
@@ -3263,6 +3623,28 @@ void DrawOverworldProceduralMap(const eco::WorldContext& world) {
                 DrawWindRoseMosaic(plaza, poll, sim_time);
             }
         }
+    } else if (zone == eco::ZoneId::DawnTerraces) {
+        // Lastricato astronomico d'ingresso davanti al Rifugio / Loggia dell'Alba
+        if (const eco::PortalLink* ws_portal = world.overworld.FindPortal(eco::StructureId::ElenaWorkshop)) {
+            const eco::Vec2 loggia_plaza{ws_portal->world_center.x, ws_portal->exit_spawn.y + 10.0f};
+            if (std::fabs(loggia_plaza.x - cam.x) <= half_w + 80.0f &&
+                std::fabs(loggia_plaza.y - cam.y) <= half_h + 80.0f) {
+                const Color stone_ring = pal::WorldColor(Color{104, 90, 72, 175}, Color{208, 190, 154, 215}, poll);
+                const Color brass_ring = pal::WorldColor(Color{124, 96, 58, 185}, pal::kWorkshopBrassInlay, poll);
+                DrawCircleV({loggia_plaza.x, loggia_plaza.y}, 46.0f, pal::WithAlpha(stone_ring, 72));
+                DrawRing({loggia_plaza.x, loggia_plaza.y}, 42.0f, 46.0f, 0.0f, 360.0f, 28, brass_ring);
+                DrawRing({loggia_plaza.x, loggia_plaza.y}, 24.0f, 26.5f, 0.0f, 360.0f, 24,
+                         pal::WithAlpha(pal::kJadeGlow, static_cast<unsigned char>(95.0f + 85.0f * health)));
+                for (int r = 0; r < 8; ++r) {
+                    const float ang = static_cast<float>(r) * (eco::kPi * 0.25f);
+                    DrawLineEx(
+                        {loggia_plaza.x + std::cos(ang) * 12.0f, loggia_plaza.y + std::sin(ang) * 12.0f},
+                        {loggia_plaza.x + std::cos(ang) * 42.0f, loggia_plaza.y + std::sin(ang) * 42.0f},
+                        (r % 2 == 0) ? 2.2f : 1.4f,
+                        brass_ring);
+                }
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -3552,13 +3934,16 @@ void DrawOverworldProceduralProps(const eco::WorldContext& world) {
         } else if (portal.target_structure == eco::StructureId::GeothermalChamber) {
             accent = pal::kAccentDirty;
             label = "CAMERA GEOTERMICA";
+        } else if (portal.target_structure == eco::StructureId::ElenaWorkshop) {
+            accent = pal::kPurePhysicsGold;
+            label = "RIFUGIO DI ELENA";
         }
         DrawMeridianStele(sx, sy, label, accent, health);
     }
 }
 
 // =============================================================================
-// Strutture Interne Side-Scrolling (3 architetture uniche in parallasse + 2.5D)
+// Strutture Interne Side-Scrolling (4 architetture uniche in parallasse + 2.5D)
 // =============================================================================
 void DrawStructureProceduralBackdropAndMap(
     const eco::WorldContext& world,
@@ -3577,6 +3962,8 @@ void DrawStructureProceduralBackdropAndMap(
         DrawCisternsBackdrop(world_w, world_h, parallax_x, poll, sim_time, sp);
     } else if (sid == eco::StructureId::PendulumTower) {
         DrawPendulumTowerBackdrop(world_w, world_h, parallax_x, poll, sim_time, sp);
+    } else if (sid == eco::StructureId::ElenaWorkshop) {
+        DrawElenaWorkshopBackdrop(world_w, world_h, parallax_x, poll, sim_time, sp);
     } else {
         DrawGeothermalBackdrop(world_w, world_h, parallax_x, poll, sim_time, sp);
     }
@@ -3585,6 +3972,10 @@ void DrawStructureProceduralBackdropAndMap(
     if (tile_px <= 0 || tilemap.Rows() <= 0 || tilemap.Cols() <= 0) {
         return;
     }
+    const float ts = tilemap.TileSize();
+    if (sid == eco::StructureId::ElenaWorkshop) {
+        DrawElenaWorkshopStationsArchitecture(world, ts, poll, sim_time);
+    }
     const Color wall_top = pal::WorldColor(sp.wall_top_sick, sp.wall_top_healthy, poll);
     const Color wall_dark = pal::WorldColor(sp.wall_dark_sick, sp.wall_dark_healthy, poll);
     const Color plat_top = pal::WorldColor(sp.plat_top_sick, sp.plat_top_healthy, poll);
@@ -3592,7 +3983,6 @@ void DrawStructureProceduralBackdropAndMap(
     const Color plat_rim = pal::WorldColor(sp.plat_rim_sick, sp.plat_rim_healthy, poll);
     const Color accent = pal::WorldColor(sp.accent_sick, sp.accent_healthy, poll);
 
-    const float ts = tilemap.TileSize();
     const int s_min_col = std::max(0, static_cast<int>(std::floor((camera_target.x - static_cast<float>(eco::kWindowWidth) * 0.5f) / ts)) - 2);
     const int s_max_col = static_cast<int>(std::ceil((camera_target.x + static_cast<float>(eco::kWindowWidth) * 0.5f) / ts)) + 2;
     const int s_min_row = std::max(0, static_cast<int>(std::floor((camera_target.y - static_cast<float>(eco::kWindowHeight) * 0.5f) / ts)) - 2);
@@ -3619,7 +4009,7 @@ void DrawStructureProceduralBackdropAndMap(
                     if (sid == eco::StructureId::HypogeanCisterns) {
                         DrawRing({tr.x + tr.width * 0.5f, tr.y + tr.height}, 14.0f, 18.0f, 180.0f, 360.0f, 12, pal::WithAlpha(pal::kBronze, 180));
                         DrawLine(rx + 24, ry, rx + 24, ry + 13, pal::ShiftBrightness(plat_top, -22));
-                    } else if (sid == eco::StructureId::PendulumTower) {
+                    } else if (sid == eco::StructureId::PendulumTower || sid == eco::StructureId::ElenaWorkshop) {
                         for (int tx = rx + 6; tx < rx + tile_px - 4; tx += 8) {
                             DrawLine(tx, ry + 14, tx, ry + 26, pal::WithAlpha(plat_rim, 165));
                         }
@@ -3902,17 +4292,17 @@ void DrawStructureProceduralBackdropAndMap(
             DrawCircleV({vx, vy - 22.0f}, 3.6f, vc);
         }
 
-        // 6. Stazioni di Osservazione Diegetica nelle Cisterne Ipogee
-        for (const auto& obs : puzzle.observation_nodes) {
-            DrawObservationNodeProp(obs, poll, sim_time);
-        }
-
-        // 7. Fauna Sistemica Viva delle Cisterne (tritoni bioluminescenti e lucciole di grotta)
+        // 6. Fauna Sistemica Viva delle Cisterne (tritoni bioluminescenti e lucciole di grotta)
         DrawAmbientFauna(
             world,
             camera_target,
             static_cast<float>(eco::kWindowWidth) * 0.6f,
             static_cast<float>(eco::kWindowHeight) * 0.6f);
+    }
+
+    // Stazioni di Osservazione Diegetica in tutte le strutture interne (Cisterne, Torre del Pendolo, Camera Geotermica)
+    for (const auto& obs : puzzle.observation_nodes) {
+        DrawObservationNodeProp(obs, poll, sim_time);
     }
 
     // Iscrizione diegetica della camera vicino allo spawn
@@ -3957,6 +4347,8 @@ void DrawStructureProceduralBackdropAndMap(
             exit_label = "ALTOPIANO [USCITA]";
         } else if (sid == eco::StructureId::GeothermalChamber) {
             exit_label = "CALDERA [USCITA]";
+        } else if (sid == eco::StructureId::ElenaWorkshop) {
+            exit_label = "TERRAZZE [USCITA]";
         } else {
             exit_label = "CANALI [USCITA]";
         }

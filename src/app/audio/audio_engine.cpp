@@ -1350,6 +1350,9 @@ void AudioEngine::SyncAndUpdate(
                         case eco::StructureId::GeothermalChamber:
                             music_target[static_cast<std::size_t>(MusicLayer::Geothermal)] = 0.52f * duck;
                             break;
+                        case eco::StructureId::ElenaWorkshop:
+                            music_target[static_cast<std::size_t>(MusicLayer::OverworldClean)] = 0.46f * duck;
+                            break;
                         case eco::StructureId::Count:
                             break;
                     }

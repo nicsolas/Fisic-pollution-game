@@ -37,17 +37,23 @@ Tutta la grafica del gioco e' **procedurale in Raylib C++20** (senza asset ester
 
 ---
 
-## 3. Le 3 Strutture Interne Side-Scrolling
+## 3. Le 4 Strutture Interne Side-Scrolling
 
 1. **Cisterne Ipogee (`HypogeanCisterns`)**:
-   - **Parallasse**: grandi volte e arcate idrauliche in pietra calcarea su due piani di profondita', cascate interne luminose che scendono in un bacino d'acqua riflettente lungo il fondo.
-   - **Piattaforme & Pareti**: passerelle in pietra scolpita con archi di rinforzo in bronzo e bordi di giada; pareti a conci sfalsati con muschio umido e lanterne idrauliche.
+   - **Parallasse**: grandi volte e arcate idrauliche in pietra calcarea su due piani di profondita', cascate interne luminose che scendono in un bacino d'acqua riflettente lungo il fondo e tacche metriche di profondita' di Stevino (`h = 0m..15m`).
+   - **Piattaforme & Pareti**: passerelle in pietra scolpita con archi di rinforzo in bronzo e bordi di giada; pareti a conci sfalsati con muschio bioluminescente, tubazioni piezometriche e lanterne idrauliche.
 2. **Torre del Pendolo (`PendulumTower`)**:
    - **Parallasse**: grandi oculi e vetrate astronomiche ad arco con fasci di luce diagonali (che si scaldano in oro al guarire della Conca), quadranti circolari graduati in bronzo incisi sullo sfondo, pilastri slanciati.
    - **Piattaforme & Pareti**: ballatoi in pietra e ottone con balaustre incise, tacche graduate e nicchie per le reliquie.
 3. **Camera Geotermica (`GeothermalChamber`)**:
    - **Parallasse**: colonne di basalto esagonali scolpite nella caverna vulcanica, grandi archi termali e condotte in rame ossidato, pozze geotermiche sul fondo con colonne di vapore ascendente (rosso-pece se inquinata -> turchese/ambra serena quando guarita).
    - **Piattaforme & Pareti**: passerelle in ferro/rame rivettato con grate termali e pareti di basalto con vene minerali luminose.
+4. **Rifugio di Elena — Loggia dell'Alba (`ElenaWorkshop`)**:
+   - **Parallasse**: antico padiglione-osservatorio dell'Era I riattivato da Elena nelle Terrazze dell'Alba; volte in travertino dorato e legno di cedro, 5 grandi finestre panoramiche ad arco affacciate sulla Conca di Meridia con raggi solari obliqui, scaffalature da studio con rotoli di pergamena, cilindri d'ottone, vasi in terracotta con piante aromatiche e germogli d'ulivo bianco, e lanterne sospese ad ambra solare.
+   - **Le 3 Stazioni Architettoniche 2.5D**:
+     - **Ala Ovest (`col 7..11`) — Nicchia della Lavagna delle Sei Leggi**: pedana in legno di cedro e ottone, lesene e timpano con goniometro astronomico e mensola portagessi (`kChalkWhite`, `kChalkCyan`, `kChalkAmber`, `kChalkEmerald`).
+     - **Galleria Centrale (`col 13..28`) — Le 4 Arcate delle Ere (Museo delle 16 Reliquie)**: 4 nicchie museali in travertino e bronzo (`ERA I..IV`) con illuminazione zenitale reattiva in `pal::WorkshopEraColor(era)` dietro i 16 piedistalli fisici.
+     - **Ala Est (`col 30..34`) — Loggia Geodetica dei Viaggi Rapidi**: nicchia cartografica con quadrante stellare a 6 nodi distrettuali e pedana geodetica per il Tavolo dei Viaggi Rapidi.
 
 ---
 
@@ -61,7 +67,8 @@ Il motore core espone `TileId` semantici che garantiscono allineamento perfetto 
 - `HiddenBridge`: **Ponte degli Archi** sopra il canale centrale (col 24); bloccato = piloni spezzati con catene e sigillo ambrato; sbloccato = ponte monumentale ad archi in pietra e bronzo con lampioni e canali di luce giada.
 - `Wall`: murature 2.5D perimetrali e terrazzamenti con conci di pietra, spigoli illuminati NW, ombra portata SE e rampicanti/edera.
 - `RuinsWall`: rovine antiche 2.5D stratificate — colonne spezzate scanalate, frammenti di architravi, rilievi geometrici in bronzo e muschio fiorito.
-- `StructurePortal` & `ExitPortal`: architettura dedicata per ciascuna delle 3 strutture (portale idraulico ad arco per le Cisterne, portale-torre con quadrante per la Torre del Pendolo, portale in basalto e rame per la Camera Geotermica) con stele diegetica posizionata dinamicamente da `world.overworld.portals`.
+- `StructurePortal` & `ExitPortal`: architettura dedicata per ciascuna delle 4 strutture (portale idraulico ad arco per le Cisterne, portale-torre con quadrante per la Torre del Pendolo, portale in basalto e rame per la Camera Geotermica, portale della Loggia dell'Alba in travertino dorato e legno di cedro con astrolabio d'ottone e mosaico d'ingresso per il Rifugio di Elena) con stele diegetica posizionata dinamicamente da `world.overworld.portals`.
+- `ObservationNode` (Stazioni Empiriche per la Modalita' **Fisica Pura**): 6 strumenti scientifici procedurali distinti per bioma/struttura (meridiana gnomonica di Lambert alle Terrazze, colonna piezometrica e manometro di Stevino nei Canali/Cisterne, cronografo a pendolo di Galileo sull'Altopiano/Torre, doppio diapason di giada di Lorentz nei Giardini, manometro differenziale di Carnot nella Caldera/Camera Geotermica, sestante armillare a 5 settori nel Santuario).
 
 ---
 

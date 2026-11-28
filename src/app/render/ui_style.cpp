@@ -1013,4 +1013,42 @@ void DrawActionPromptBadge(
     DrawKeyBadge(keyboard_label, x, y, accent);
 }
 
+void DrawPurePhysicsBadge(
+    Vector2 center,
+    float radius,
+    bool mastery_earned,
+    float sim_time) {
+    const float r = std::max(6.0f, radius);
+    const float pulse = 0.5f + 0.5f * std::sin(sim_time * 3.4f);
+    const Color primary = mastery_earned ? pal::kPurePhysicsGold : pal::kAmberGlow;
+    const Color secondary = mastery_earned ? pal::kJadeGlow : pal::kBronzeBright;
+
+    // Aureola esterna pulsante
+    DrawCircleV(
+        center,
+        r * (1.28f + 0.14f * pulse),
+        pal::WithAlpha(primary, static_cast<unsigned char>((mastery_earned ? 54.0f : 32.0f) + 28.0f * pulse)));
+
+    // Medaglione ottagonale in ardesia e ottone inciso
+    DrawPoly(center, 8, r, 22.5f, Color{18, 26, 36, 248});
+    DrawPolyLinesEx(center, 8, r, 22.5f, 1.8f, primary);
+    DrawPolyLinesEx(center, 8, r * 0.76f, 22.5f, 1.1f, pal::WithAlpha(secondary, 195));
+
+    // Compasso / quadrante geometrico interno
+    const float rot = mastery_earned ? (sim_time * 24.0f) : 0.0f;
+    DrawPolyLinesEx(center, 4, r * 0.54f, 45.0f + rot, 1.3f, secondary);
+    DrawLineEx(
+        {center.x, center.y - r * 0.48f},
+        {center.x - r * 0.34f, center.y + r * 0.38f},
+        1.4f,
+        primary);
+    DrawLineEx(
+        {center.x, center.y - r * 0.48f},
+        {center.x + r * 0.34f, center.y + r * 0.38f},
+        1.4f,
+        primary);
+    DrawCircleV({center.x, center.y - r * 0.48f}, r * 0.14f, RAYWHITE);
+    DrawCircleV(center, r * 0.18f, mastery_earned ? pal::kJadeGlow : primary);
+}
+
 } // namespace eco::app

@@ -212,6 +212,16 @@ bool SaveWorldToFile(
     out << "simulation_completed=" << (world.simulation_completed ? 1 : 0) << "\n";
     out << "demo_mode=" << (world.demo_mode ? 1 : 0) << "\n";
     out << "hard_physics_mode=" << (world.hard_physics_mode ? 1 : 0) << "\n";
+    out << "pure_physics_mastery=" << (world.IsPurePhysicsMasteryEarned() ? 1 : 0) << "\n";
+    out << "hard_mode_monuments=" << world.HardModeMonumentsCount() << "\n";
+    {
+        std::string visited_bits;
+        visited_bits.reserve(world.visited_zones.size());
+        for (bool v : world.visited_zones) {
+            visited_bits.push_back(v ? '1' : '0');
+        }
+        out << "visited_zones=" << visited_bits << "\n";
+    }
     out << "sim_time=" << std::fixed << std::setprecision(3) << world.sim_time << "\n";
     out << "has_scanned=" << (world.last_scan.active ? 1 : 0) << "\n";
     out << "guidance_mode=" << static_cast<int>(world.guidance_mode) << "\n";
@@ -222,7 +232,7 @@ bool SaveWorldToFile(
     out << "total_trials=" << world.total_trials_run << "\n";
     out << "slice_synthesis=" << (world.vertical_slice_synthesis_done ? 1 : 0) << "\n";
 
-    // Monumenti (6) — retrocompatibile: primi 3 campi invariati, campi 4..9 per Vertical Slice
+    // Monumenti (6) — retrocompatibile: primi 3 campi invariati, campi 4..10 per Vertical Slice & Fisica Pura
     for (std::size_t i = 0; i < world.machines.size(); ++i) {
         const Machine& m = world.machines[i];
         out << "machine_" << i << "="
@@ -234,7 +244,8 @@ bool SaveWorldToFile(
             << m.trials_count << "|"
             << std::fixed << std::setprecision(3) << m.applied_clean_energy << "|"
             << std::fixed << std::setprecision(3) << m.applied_dirty_energy << "|"
-            << std::fixed << std::setprecision(3) << m.applied_pollution_delta << "\n";
+            << std::fixed << std::setprecision(3) << m.applied_pollution_delta << "|"
+            << (m.calibrated_in_hard_mode ? 1 : 0) << "\n";
     }
 
     // NPC (4)
@@ -275,7 +286,8 @@ bool SaveWorldToFile(
     {
         std::string mirror_dirs;
         for (const auto& m : world.zone_mechanics.solar_mirrors) {
-            mirror_dirs.push_back(static_cast<char>('0' + ((m.dir_index % 4 + 4) % 4)));
+            const int mod_dirs = m.fine_45_mode ? 8 : 4;
+            mirror_dirs.push_back(static_cast<char>('0' + ((m.dir_index % mod_dirs + mod_dirs) % mod_dirs)));
         }
         out << "mech_mirrors=" << mirror_dirs << "\n";
     }
@@ -445,6 +457,10 @@ SaveSummary ReadSaveSummary(const std::string& path) {
             summary.simulation_completed = (ParseIntSafe(val, 0) != 0);
         } else if (key == "hard_physics_mode") {
             summary.hard_physics_mode = (ParseIntSafe(val, 0) != 0);
+        } else if (key == "pure_physics_mastery") {
+            summary.pure_physics_mastery = (ParseIntSafe(val, 0) != 0);
+        } else if (key == "hard_mode_monuments") {
+            summary.hard_mode_monuments = std::clamp(ParseIntSafe(val, 0), 0, 6);
         }
     }
 
@@ -491,6 +507,8 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
     bool simulation_completed = false;
     bool demo_mode = false;
     bool saved_hard_physics_mode = false;
+    bool saved_pure_physics_mastery = false;
+    std::string visited_zones_mask{};
     float sim_time = 0.0f;
     bool has_scanned = false;
 
@@ -503,6 +521,7 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
     std::array<float, 6> m_app_clean{};
     std::array<float, 6> m_app_dirty{};
     std::array<float, 6> m_app_poll{};
+    std::array<bool, 6> m_hard_calibrated{};
     std::array<bool, 6> m_seen{};
 
     GuidanceAssistMode saved_guidance = GuidanceAssistMode::Empirical;
@@ -580,6 +599,10 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
             demo_mode = (ParseIntSafe(val, 0) != 0);
         } else if (key == "hard_physics_mode") {
             saved_hard_physics_mode = (ParseIntSafe(val, 0) != 0);
+        } else if (key == "pure_physics_mastery") {
+            saved_pure_physics_mastery = (ParseIntSafe(val, 0) != 0);
+        } else if (key == "visited_zones") {
+            visited_zones_mask = val;
         } else if (key == "sim_time") {
             sim_time = std::max(0.0f, ParseFloatSafe(val, 0.0f));
         } else if (key == "has_scanned") {
@@ -668,6 +691,9 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
                         m_app_dirty[u] = ParseFloatSafe(parts[7], 0.0f);
                         m_app_poll[u] = ParseFloatSafe(parts[8], 0.0f);
                     }
+                    if (parts.size() >= 10) {
+                        m_hard_calibrated[u] = (ParseIntSafe(parts[9], 0) != 0);
+                    }
                     m_seen[u] = true;
                 }
             }
@@ -710,6 +736,14 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
 
     world.demo_mode = demo_mode;
     world.hard_physics_mode = saved_hard_physics_mode;
+    world.pure_physics_mastery_earned = saved_pure_physics_mastery;
+    for (std::size_t i = 0; i < visited_zones_mask.size() && i < world.visited_zones.size(); ++i) {
+        if (visited_zones_mask[i] == '1') {
+            world.visited_zones[i] = true;
+        }
+    }
+    world.visited_zones[0] = true;
+    world.visited_zones[static_cast<std::size_t>(saved_zone)] = true;
     world.sim_time = sim_time;
     world.simulation_completed = simulation_completed;
     world.ecosystem.pollution_level = pollution;
@@ -737,7 +771,11 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
             world.machines[i].applied_clean_energy = m_app_clean[i];
             world.machines[i].applied_dirty_energy = m_app_dirty[i];
             world.machines[i].applied_pollution_delta = m_app_poll[i];
+            world.machines[i].calibrated_in_hard_mode = m_hard_calibrated[i];
         }
+    }
+    if (world.HardModeMonumentsCount() == static_cast<int>(MachineType::Count)) {
+        world.pure_physics_mastery_earned = true;
     }
 
     for (std::size_t i = 0; i < world.npcs.size(); ++i) {
@@ -760,7 +798,7 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
         }
     }
     for (std::size_t i = 0; i < mech_mirrors.size() && i < world.zone_mechanics.solar_mirrors.size(); ++i) {
-        if (mech_mirrors[i] >= '0' && mech_mirrors[i] <= '3') {
+        if (mech_mirrors[i] >= '0' && mech_mirrors[i] <= '7') {
             world.zone_mechanics.solar_mirrors[i].dir_index = static_cast<int>(mech_mirrors[i] - '0');
         }
     }

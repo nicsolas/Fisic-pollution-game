@@ -730,22 +730,45 @@ void DrawWorldNpcCharacter(const eco::WorldNpc& npc, const eco::WorldContext& wo
     DrawRectangle(static_cast<int>(nx - 8.0f), static_cast<int>(ny - 5.0f + bob), 16, 3, pal::LerpColor(accent, pal::kBronzeBright, 0.35f));
     DrawRectangleLines(static_cast<int>(nx - 8.0f), static_cast<int>(ny - 5.0f + bob), 16, 15, accent);
 
-    // Oggetto in mano caratteristico
-    if (npc.id == eco::NpcId::LorenzoAltieri) {
-        // Lanterna-astrolabio in bronzo luminosa
-        const Vector2 lamp{nx + 11.0f, ny + 1.0f + bob};
+    // Oggetto in mano caratteristico e animazione espressiva continua
+    if (npc.id == eco::NpcId::ClaraSereni) {
+        // Cianografia idraulica srotolata e compasso d'ottone
+        const float scroll_open = (npc.met || npc.recruited) ? (0.85f + 0.15f * std::sin(world.sim_time * 2.4f)) : 0.45f;
+        const float sw = 7.0f + scroll_open * 5.0f;
+        DrawRectangle(static_cast<int>(nx + 8.0f), static_cast<int>(ny - 2.0f + bob), static_cast<int>(sw), 9, Color{24, 52, 74, 240});
+        DrawRectangleLines(static_cast<int>(nx + 8.0f), static_cast<int>(ny - 2.0f + bob), static_cast<int>(sw), 9, pal::kChalkCyan);
+        DrawLine(static_cast<int>(nx + 10.0f), static_cast<int>(ny + 2.0f + bob), static_cast<int>(nx + 7.0f + sw), static_cast<int>(ny + 2.0f + bob), pal::kChalkCyan);
+    } else if (npc.id == eco::NpcId::LorenzoAltieri) {
+        // Lanterna-astrolabio in bronzo con oscillazione pendolare + codice membranaceo
+        const float swing = std::sin(world.sim_time * 3.1f) * 2.2f;
+        const Vector2 lamp{nx + 11.0f + swing, ny + 1.0f + bob};
+        DrawLineEx({nx + 8.0f, ny - 4.0f + bob}, lamp, 1.4f, pal::kBronzeBright);
         DrawCircleV(lamp, 8.5f, pal::WithAlpha(pal::kBronzeBright, 65));
         DrawCircleLines(static_cast<int>(lamp.x), static_cast<int>(lamp.y), 4.5f, pal::kBronzeBright);
         DrawCircleV(lamp, 2.2f, Color{255, 240, 172, 255});
+        DrawRectangle(static_cast<int>(nx - 14.0f), static_cast<int>(ny - 1.0f + bob), 6, 8, pal::kStoneIvory);
+        DrawRectangleLines(static_cast<int>(nx - 14.0f), static_cast<int>(ny - 1.0f + bob), 6, 8, pal::kBronze);
     } else if (npc.id == eco::NpcId::MiriamFerro) {
-        // Fiala di vetro-giada luminescente
+        // Fiala di vetro-giada luminescente con spore di polline ascendenti
         const Vector2 vial{nx + 10.0f, ny + 1.0f + bob};
         DrawCircleV(vial, 7.0f, pal::WithAlpha(pal::kJadeGlow, 75));
         DrawRectangle(static_cast<int>(vial.x - 2.0f), static_cast<int>(vial.y - 4.0f), 4, 8, pal::kJadeGlow);
+        for (int sp = 0; sp < 2; ++sp) {
+            const float life = std::fmod(world.sim_time * 0.9f + static_cast<float>(sp) * 0.5f, 1.0f);
+            DrawCircleV(
+                {vial.x + std::sin(world.sim_time * 3.0f + static_cast<float>(sp)) * 3.5f, vial.y - 4.0f - life * 11.0f},
+                1.4f,
+                pal::WithAlpha(pal::kFloraPollenGold, static_cast<unsigned char>(210.0f * (1.0f - life))));
+        }
     } else if (npc.id == eco::NpcId::MatteoVerrini) {
-        // Bottoni d'ottone ambrato sul soprabito scuro
+        // Bottoni d'ottone ambrato + manometro tascabile con lancetta oscillante
         DrawCircle(static_cast<int>(nx - 2.0f), static_cast<int>(ny + 1.0f + bob), 1.4f, pal::kAmberGlow);
         DrawCircle(static_cast<int>(nx - 2.0f), static_cast<int>(ny + 5.0f + bob), 1.4f, pal::kAmberGlow);
+        const Vector2 gauge{nx + 10.5f, ny + 1.5f + bob};
+        DrawCircleV(gauge, 4.2f, Color{24, 30, 38, 245});
+        DrawCircleLines(static_cast<int>(gauge.x), static_cast<int>(gauge.y), 4.2f, pal::kBronzeBright);
+        const float g_ang = -0.8f + std::sin(world.sim_time * 4.2f) * 0.75f;
+        DrawLineEx(gauge, {gauge.x + std::cos(g_ang) * 3.4f, gauge.y + std::sin(g_ang) * 3.4f}, 1.3f, pal::kAmberGlow);
     }
 
     // Testa, capelli e tratto facciale
@@ -918,6 +941,268 @@ void DrawCollectiblesInScene(const eco::WorldContext& world) {
     }
 }
 
+// =============================================================================
+// RIFUGIO DI ELENA (LOGGIA DELL'ALBA): LAVAGNA, 16 TECHE RELIQUIE & TAVOLO GEODETICO
+// =============================================================================
+void DrawElenaWorkshopStationsWorldSpace(const eco::WorldContext& world) {
+    if (world.current_mode != eco::GameMode::Structure ||
+        world.active_structure != eco::StructureId::ElenaWorkshop) {
+        return;
+    }
+
+    const bool modal_blocked =
+        world.calibration_modal.is_open ||
+        world.workshop_blackboard_open ||
+        world.workshop_fast_travel_open;
+
+    // -------------------------------------------------------------------------
+    // 1. LAVAGNA DELLE SEI LEGGI FISICHE (centro a GetWorkshopBlackboardPos)
+    // -------------------------------------------------------------------------
+    const eco::Vec2 bb_pos = eco::GetWorkshopBlackboardPos();
+    const float bbx = bb_pos.x;
+    const float bby = bb_pos.y;
+
+    // 6 quadranti di gesso (3 colonne x 2 righe) sopra la lastra d'ardesia (y = bby - 122 .. bby - 32)
+    static constexpr const char* kLawShort[6] = {
+        "1.LAMBERT", "2.STEVINO", "3.GALILEO",
+        "4.LORENTZ", "5.CARNOT",  "6.ASTROLABIO"
+    };
+    const float qw = 58.0f;
+    const float qh = 36.0f;
+    const float qx0 = bbx - 92.0f;
+    const float qy0 = bby - 118.0f;
+    for (int i = 0; i < 6; ++i) {
+        const auto mtype = static_cast<eco::MachineType>(i);
+        const eco::Machine& m = world.GetMachine(mtype);
+        const int col = i % 3;
+        const int row = i / 3;
+        const float qx = qx0 + static_cast<float>(col) * (qw + 5.0f);
+        const float qy = qy0 + static_cast<float>(row) * (qh + 6.0f);
+        const Rectangle qr{qx, qy, qw, qh};
+
+        Color chalk_col = pal::kChalkCyan;
+        if (m.state == eco::MachineState::CleanActive) {
+            chalk_col = pal::kChalkEmerald;
+        } else if (m.approach == eco::CalibrationApproach::RiskyEfficient) {
+            chalk_col = pal::kChalkAmber;
+        } else if (m.state == eco::MachineState::BypassedDirty) {
+            chalk_col = pal::kAccentDirty;
+        }
+
+        DrawRectangleRec(qr, Color{16, 24, 30, 195});
+        DrawRectangleLinesEx(qr, 1.1f, pal::WithAlpha(chalk_col, 190));
+        DrawTextShadow(kLawShort[i], static_cast<int>(qx + 4.0f), static_cast<int>(qy + 3.0f), 9, chalk_col);
+
+        // Mini-diagramma in gesso + spia di stato
+        const Vector2 mc{qx + qw * 0.5f, qy + 23.0f};
+        DrawLineEx({qx + 6.0f, mc.y + 4.0f}, {qx + qw - 14.0f, mc.y - 4.0f}, 1.4f, pal::WithAlpha(pal::kChalkWhite, 190));
+        DrawCircleV({qx + qw - 7.0f, qy + 8.0f}, 2.6f, chalk_col);
+        if (m.calibrated_in_hard_mode) {
+            DrawPoly({qx + qw - 7.0f, qy + 26.0f}, 8, 3.6f, 22.5f, pal::kPurePhysicsGold);
+        }
+    }
+
+    // Medaglione "Maestro della Fisica Pura" in cima alla Lavagna
+    if (world.hard_physics_mode || world.IsPurePhysicsMasteryEarned() || world.HardModeMonumentsCount() > 0) {
+        DrawPurePhysicsBadge(
+            {bbx, bby - 140.0f},
+            10.5f,
+            world.IsPurePhysicsMasteryEarned(),
+            world.sim_time);
+    }
+
+    DrawWorldLabelTag(
+        world.IsPurePhysicsMasteryEarned()
+            ? "LAVAGNA DELLE SEI LEGGI [MAESTRO FISICA PURA]"
+            : "LAVAGNA DELLE SEI LEGGI FISICHE",
+        bbx,
+        bby - 164.0f,
+        world.IsPurePhysicsMasteryEarned() ? pal::kPurePhysicsGold : pal::kAmberGlow,
+        pal::kParchmentText);
+
+    if (world.blackboard_prompt_visible && !modal_blocked) {
+        DrawInlineWorldPrompt(
+            GamepadAction::Interact,
+            "E",
+            "Consulta Lavagna delle Sei Leggi & Rilievi Empirici",
+            static_cast<int>(bbx),
+            static_cast<int>(bby) - 196,
+            290,
+            pal::kAmberGlow);
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. GALLERIA VIVENTE DELLE 4 ERE - ESPOSIZIONE FISICA DELLE 16 RELIQUIE
+    // -------------------------------------------------------------------------
+    for (int r = 0; r < eco::kTotalCollectibles; ++r) {
+        const auto cid = static_cast<eco::CollectibleId>(r);
+        const eco::Vec2 ped = eco::GetWorkshopRelicPedestalPos(cid);
+        const eco::CollectibleMeta& meta = eco::CollectibleMetadata(cid);
+        const bool collected = world.collectibles.IsCollected(cid);
+        const bool is_nearest = (world.nearest_pedestal_relic_id == r);
+        const bool is_inspected = (world.workshop_inspected_relic_id == r);
+        const Color era_col = EraAccentColor(meta.era);
+        const float px = ped.x;
+        const float py = ped.y; // 744.0f (y_ground = 768.0f)
+
+        // Colonnina piedistallo in travertino scolpito e ghiera in bronzo (y = 736..768)
+        const Color stone_col = collected
+                                    ? Color{154, 142, 118, 255}
+                                    : Color{78, 74, 68, 235};
+        DrawRectangle(static_cast<int>(px - 13.0f), static_cast<int>(py - 6.0f), 26, 30, stone_col);
+        DrawRectangle(static_cast<int>(px - 16.0f), static_cast<int>(py + 18.0f), 32, 6, pal::kBronzeDark);
+        DrawRectangle(static_cast<int>(px - 15.0f), static_cast<int>(py - 9.0f), 30, 4, collected ? pal::kBronzeBright : pal::kBronzeDark);
+        DrawRectangleLines(
+            static_cast<int>(px - 13.0f),
+            static_cast<int>(py - 6.0f),
+            26,
+            30,
+            (is_nearest || is_inspected) ? era_col : pal::WithAlpha(pal::kBronze, 185));
+
+        // Targhetta codice in ottone sul fronte del piedistallo (es. "I.1", "II.2")
+        const int code_w = MeasureUiText(meta.code.c_str(), 9);
+        DrawTextShadow(
+            meta.code.c_str(),
+            static_cast<int>(px) - code_w / 2,
+            static_cast<int>(py + 2.0f),
+            9,
+            collected ? era_col : Color{148, 154, 162, 200});
+
+        // Teca di cristallo e bronzo sopra il piedistallo (y = py - 44 .. py - 9)
+        const Rectangle dome_r{px - 13.0f, py - 44.0f, 26.0f, 35.0f};
+        DrawRectangleRec(
+            dome_r,
+            collected ? pal::WithAlpha(era_col, 28) : Color{18, 24, 32, 130});
+        DrawRectangleLinesEx(
+            dome_r,
+            (is_nearest || is_inspected) ? 1.8f : 1.1f,
+            collected ? pal::WithAlpha(era_col, 210) : Color{92, 102, 114, 140});
+
+        const float phase = static_cast<float>(r) * 0.75f;
+        const float bob = collected ? (std::sin(world.sim_time * 3.0f + phase) * 2.8f) : 0.0f;
+        const float pulse = 0.5f + 0.5f * std::sin(world.sim_time * 3.6f + phase);
+        const Vector2 glyph_c{px, py - 27.0f + bob};
+
+        if (collected) {
+            // Fascio d'aura dell'Era + anello armonico alla base della teca
+            DrawRectangleGradientV(
+                static_cast<int>(px - 9.0f),
+                static_cast<int>(py - 43.0f),
+                18,
+                33,
+                pal::WithAlpha(era_col, 0),
+                pal::WithAlpha(era_col, static_cast<unsigned char>(45.0f + 35.0f * pulse)));
+            DrawEllipse(
+                static_cast<int>(px),
+                static_cast<int>(py - 10.0f),
+                11.0f,
+                3.2f,
+                pal::WithAlpha(era_col, static_cast<unsigned char>(135.0f + 75.0f * pulse)));
+
+            // Icona 2.5D della reliquia (Stele, Astrolabio, Prisma, Cilindro, Seme Fossile) fluttuante!
+            DrawRelicGlyph(static_cast<int>(meta.kind), glyph_c, 10.5f, era_col, true, world.sim_time + phase);
+
+            // Scintille orbitali nella teca
+            for (int s = 0; s < 2; ++s) {
+                const float ang = world.sim_time * 2.4f + phase + static_cast<float>(s) * eco::kPi;
+                const Vector2 sp{glyph_c.x + std::cos(ang) * 10.5f, glyph_c.y + std::sin(ang) * 6.0f};
+                DrawCircleV(sp, 1.5f, RAYWHITE);
+            }
+        } else {
+            // Sagoma spenta nella nicchia non ancora raccolta
+            DrawRelicGlyph(static_cast<int>(meta.kind), glyph_c, 9.0f, Color{90, 100, 112, 120}, false, 0.0f);
+        }
+
+        // Cartiglio d'ispezione e prompt [E] quando Elena si trova davanti al piedistallo
+        if ((is_nearest || is_inspected) && !modal_blocked) {
+            const eco::RelicGameplaySpec spec = eco::GetRelicGameplaySpec(cid);
+            if (collected) {
+                DrawWorldLabelTag(
+                    TextFormat("[%s] %s - %s", meta.code.c_str(), meta.title.c_str(), spec.tool_name),
+                    px,
+                    py - 72.0f,
+                    era_col,
+                    pal::kParchmentText);
+                if (is_inspected) {
+                    const std::string eff_short = FitModalText(spec.effect_summary, 320, 11);
+                    DrawWorldLabelTag(eff_short.c_str(), px, py - 92.0f, pal::kJadeGlow, pal::kJadeGlow);
+                }
+            } else {
+                DrawWorldLabelTag(
+                    TextFormat("[%s] Teca Vuota (%s)", meta.code.c_str(), meta.zone_name.c_str()),
+                    px,
+                    py - 72.0f,
+                    Color{156, 168, 182, 220},
+                    pal::kParchmentText);
+            }
+
+            if (is_nearest) {
+                DrawInlineWorldPrompt(
+                    GamepadAction::Interact,
+                    "E",
+                    collected
+                        ? TextFormat("Ispeziona %s - %s", meta.code.c_str(), meta.title.c_str())
+                        : TextFormat("Indizio Teca %s (%s)", meta.code.c_str(), meta.zone_name.c_str()),
+                    static_cast<int>(px),
+                    static_cast<int>(py) - 122,
+                    230,
+                    collected ? era_col : pal::kBronzeBright);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. TAVOLO GEODETICO DEI VIAGGI RAPIDI (centro a GetWorkshopFastTravelPos)
+    // -------------------------------------------------------------------------
+    const eco::Vec2 ft_pos = eco::GetWorkshopFastTravelPos();
+    const float ftx = ft_pos.x;
+    const float fty = ft_pos.y;
+
+    // Basamento circolare in pietra geodetica e astrolabio orizzontale
+    DrawEllipse(static_cast<int>(ftx), static_cast<int>(fty + 20.0f), 42.0f, 10.0f, Color{0, 0, 0, 125});
+    DrawRectangle(static_cast<int>(ftx - 28.0f), static_cast<int>(fty - 4.0f), 56, 26, pal::kGeodesicTableStone);
+    DrawRectangleLines(static_cast<int>(ftx - 28.0f), static_cast<int>(fty - 4.0f), 56, 26, pal::kBronzeBright);
+    DrawRectangle(static_cast<int>(ftx - 34.0f), static_cast<int>(fty - 9.0f), 68, 6, pal::kBronze);
+
+    // Globo/Costellazione olografica dei 6 distretti sopra il tavolo (y = fty - 36)
+    const Vector2 holo_c{ftx, fty - 36.0f};
+    const float h_pulse = 0.5f + 0.5f * std::sin(world.sim_time * 3.2f);
+    DrawCircleV(holo_c, 24.0f + h_pulse * 3.0f, pal::WithAlpha(pal::kGeodesicGridCyan, 38));
+    DrawCircleLines(static_cast<int>(holo_c.x), static_cast<int>(holo_c.y), 22.0f, pal::WithAlpha(pal::kGeodesicGridCyan, 195));
+    DrawCircleLines(static_cast<int>(holo_c.x), static_cast<int>(holo_c.y), 14.0f, pal::WithAlpha(pal::kBronzeBright, 175));
+
+    Vector2 prev_node{};
+    for (int z = 0; z < static_cast<int>(eco::ZoneId::Count); ++z) {
+        const auto zid = static_cast<eco::ZoneId>(z);
+        const float ang = -eco::kPi * 0.5f + static_cast<float>(z) * (2.0f * eco::kPi / 6.0f) + world.sim_time * 0.35f;
+        const Vector2 nz{holo_c.x + std::cos(ang) * 16.5f, holo_c.y + std::sin(ang) * 10.5f};
+        const bool visited = world.IsZoneVisited(zid);
+        if (z > 0) {
+            DrawLineEx(prev_node, nz, 1.2f, pal::WithAlpha(pal::kGeodesicGridCyan, 130));
+        }
+        prev_node = nz;
+        DrawCircleV(nz, visited ? 3.2f : 2.0f, visited ? pal::ZoneAccentColor(zid) : Color{110, 122, 134, 170});
+    }
+
+    DrawWorldLabelTag(
+        TextFormat("TAVOLO GEODETICO (%d/6 Distretti)", world.VisitedZonesCount()),
+        ftx,
+        fty - 76.0f,
+        pal::kGeodesicGridCyan,
+        pal::kParchmentText);
+
+    if (world.fast_travel_prompt_visible && !modal_blocked) {
+        DrawInlineWorldPrompt(
+            GamepadAction::Interact,
+            "E",
+            "Tavolo Geodetico - Viaggio Rapido verso i Distretti",
+            static_cast<int>(ftx),
+            static_cast<int>(fty) - 108,
+            280,
+            pal::kGeodesicGridCyan);
+    }
+}
+
 
 } // namespace
 
@@ -980,20 +1265,75 @@ void DrawScientistProtagonist(const eco::Player& p, const eco::WorldContext& wor
                                        : pal::kAmberGlow);
     DrawCircle(static_cast<int>(pack_x + 3.5f), static_cast<int>(cy + 1.0f + walk_bob), 2.3f, phase_gem);
 
-    // Mantello chiaro da naturalista/cartografa (Elena Valli) con fibbia in bronzo e sciarpa giocatore
+    // Mantello chiaro da naturalista/cartografa (Elena Valli) con fibbia in bronzo e sciarpa articolata
     const Color cloak_col = pal::kStoneIvory;
+    const float wind_push =
+        (world.current_mode == eco::GameMode::Overworld &&
+         world.current_zone == eco::ZoneId::WindPlateau &&
+         world.zone_mechanics.wind.gust_active)
+            ? (world.zone_mechanics.wind.gust_intensity * 9.5f)
+            : 0.0f;
+    const float scarf_wave1 = std::sin(world.sim_time * (6.0f + speed * 0.05f) + static_cast<float>(p.player_id)) * (2.6f + speed * 0.015f) + wind_push;
+    const float scarf_wave2 = std::cos(world.sim_time * (7.5f + speed * 0.05f) + static_cast<float>(p.player_id)) * (3.8f + speed * 0.022f) + wind_push * 1.35f;
+    const Vector2 sc0{cx - dir_x * 6.0f, cy - 5.0f + walk_bob};
+    const Vector2 sc1{sc0.x - dir_x * (6.5f + speed * 0.02f) - wind_push * 0.4f, sc0.y + 2.0f + scarf_wave1 * 0.45f};
+    const Vector2 sc2{sc1.x - dir_x * (6.0f + speed * 0.025f) - wind_push * 0.6f, sc1.y + 2.5f + scarf_wave2 * 0.55f};
+    DrawLineEx(sc0, sc1, 3.6f, accent);
+    DrawLineEx(sc1, sc2, 2.6f, pal::LerpColor(accent, pal::kBronzeBright, 0.35f));
+
     DrawRectangle(static_cast<int>(cx - 8.0f), static_cast<int>(cy - 6.0f + walk_bob), 16, 15, cloak_col);
     DrawRectangle(static_cast<int>(cx - 8.0f), static_cast<int>(cy - 6.0f + walk_bob), 16, 4, accent);
     DrawRectangleLines(static_cast<int>(cx - 8.0f), static_cast<int>(cy - 6.0f + walk_bob), 16, 15, pal::kBronze);
     DrawCircleV({cx, cy - 2.0f + walk_bob}, 1.8f, pal::kBronzeBright);
 
-    // Braccio con bussola / lente empirica in ottone
-    const float arm_x = (dir_x >= 0.0f) ? (cx + 4.0f) : (cx - 8.0f);
-    const Vector2 hand{arm_x + dir_x * 5.2f, cy + 3.8f + walk_bob - stride * 0.3f};
-    DrawLineEx({arm_x, cy - 1.0f + walk_bob}, hand, 3.2f, cloak_col);
-    DrawCircleV(hand, 2.6f, pal::kBronzeBright);
+    // Determina se Elena e' in postura di studio/annotazione sul Taccuino di Campo
+    bool studying_notebook =
+        (speed <= 6.0f) &&
+        (world.scan_pulse_timer > 0.0f ||
+         world.empirical_compass_timer > 0.0f ||
+         (world.current_mode == eco::GameMode::Structure &&
+          world.active_structure == eco::StructureId::ElenaWorkshop &&
+          (world.blackboard_prompt_visible || world.fast_travel_prompt_visible || world.nearest_pedestal_relic_id >= 0)));
+    if (!studying_notebook && speed <= 6.0f) {
+        const eco::Vec2 p_center = p.Center();
+        if (world.current_mode == eco::GameMode::Overworld) {
+            for (const auto& node : world.zone_mechanics.observation_nodes) {
+                if (node.zone == world.current_zone && p_center.DistanceTo(node.pos) <= node.interact_radius) {
+                    studying_notebook = true;
+                    break;
+                }
+            }
+        } else {
+            for (const auto& node : world.structure.puzzle.observation_nodes) {
+                if (p_center.DistanceTo(node.pos) <= node.interact_radius) {
+                    studying_notebook = true;
+                    break;
+                }
+            }
+        }
+    }
 
-    // Testa, capelli castano ramato e lente oculare da campo
+    // Braccio con bussola / lente empirica oppure Taccuino di Campo aperto con stilo d'ottone
+    const float arm_x = (dir_x >= 0.0f) ? (cx + 4.0f) : (cx - 8.0f);
+    if (studying_notebook) {
+        const Vector2 hand{arm_x + dir_x * 6.0f, cy + 1.5f};
+        DrawLineEx({arm_x, cy - 1.0f}, hand, 3.2f, cloak_col);
+        const float nb_x = (dir_x >= 0.0f) ? (hand.x - 1.0f) : (hand.x - 7.0f);
+        DrawRectangle(static_cast<int>(nb_x), static_cast<int>(hand.y - 4.0f), 8, 6, pal::kStoneIvory);
+        DrawRectangleLines(static_cast<int>(nb_x), static_cast<int>(hand.y - 4.0f), 8, 6, pal::kBronzeDark);
+        const float pen_j = std::sin(world.sim_time * 11.0f) * 1.8f;
+        DrawLineEx(
+            {nb_x + 4.0f + pen_j, hand.y - 2.0f},
+            {nb_x + 4.0f + dir_x * 3.5f, hand.y - 7.5f},
+            1.5f,
+            pal::kBronzeBright);
+    } else {
+        const Vector2 hand{arm_x + dir_x * 5.2f, cy + 3.8f + walk_bob - stride * 0.3f};
+        DrawLineEx({arm_x, cy - 1.0f + walk_bob}, hand, 3.2f, cloak_col);
+        DrawCircleV(hand, 2.6f, pal::kBronzeBright);
+    }
+
+    // Testa, capelli castano ramato e lente oculare da campo con riflesso ottico continuo
     const float head_y = cy - 11.5f + walk_bob;
     DrawCircle(static_cast<int>(cx), static_cast<int>(head_y), 7.5f, Color{240, 212, 188, 255});
     DrawCircleSector({cx, head_y - 0.5f}, 8.3f, 165.0f, 375.0f, 12, Color{84, 50, 38, 255});
@@ -1003,6 +1343,8 @@ void DrawScientistProtagonist(const eco::Player& p, const eco::WorldContext& wor
     const float lens_x = (dir_x >= 0.0f) ? (cx - 1.5f) : (cx - 7.5f);
     DrawRectangle(static_cast<int>(lens_x), static_cast<int>(head_y - 2.0f), 9, 4, accent);
     DrawRectangleLines(static_cast<int>(lens_x), static_cast<int>(head_y - 2.0f), 9, 4, pal::kBronzeDark);
+    const float glint = 0.5f + 0.5f * std::sin(world.sim_time * 4.2f + static_cast<float>(p.player_id));
+    DrawCircleV({lens_x + 2.5f + glint * 3.5f, head_y - 0.5f}, 1.2f, pal::WithAlpha(RAYWHITE, static_cast<unsigned char>(160 + 85 * glint)));
 
     if (p.player_id > 0) {
         DrawTextShadow(
@@ -1053,6 +1395,9 @@ void DrawSceneMachineAndOverlaysWorldSpace(const eco::WorldContext& world) {
         const Vector2 astrolabe_v{astrolabe.pos.x, astrolabe.pos.y};
 
         DrawHarmonicConduit(solar_v, clara_v, solar.state, world.sim_time, world.ecosystem);
+        if (const eco::PortalLink* p_workshop = world.overworld.FindPortal(eco::StructureId::ElenaWorkshop)) {
+            DrawHarmonicConduit({p_workshop->world_center.x, p_workshop->world_center.y}, solar_v, solar.state != eco::MachineState::Broken ? solar.state : eco::MachineState::CleanActive, world.sim_time, world.ecosystem);
+        }
         if (const eco::PortalLink* p_cistern = world.overworld.FindPortal(eco::StructureId::HypogeanCisterns)) {
             DrawHarmonicConduit({p_cistern->world_center.x, p_cistern->world_center.y}, clara_v, hydro.state, world.sim_time, world.ecosystem);
         }
@@ -1194,6 +1539,8 @@ void DrawSceneMachineAndOverlaysWorldSpace(const eco::WorldContext& world) {
                 }
             }
         }
+        // Stazioni interattive del Rifugio / Laboratorio di Elena (Lavagna, 16 Piedistalli Reliquie, Tavolo Geodetico)
+        DrawElenaWorkshopStationsWorldSpace(world);
     }
 
     // Tutti i monumenti fisici presenti nella scena corrente
@@ -1201,6 +1548,36 @@ void DrawSceneMachineAndOverlaysWorldSpace(const eco::WorldContext& world) {
     for (const eco::Machine* m : scene_machines) {
         if (m != nullptr) {
             DrawMonument(*m, world);
+        }
+    }
+
+    // Goniometro Ottico Continuo (Legge della Riflessione Speculare theta_i = theta_r) sugli Specchi Solari
+    if (world.current_mode == eco::GameMode::Overworld &&
+        world.current_zone == eco::ZoneId::DawnTerraces) {
+        const bool show_goniometer =
+            ov.show_irradiance_rays ||
+            world.scan_pulse_timer > 0.0f ||
+            world.empirical_compass_timer > 0.0f ||
+            world.collectibles.IsCollected(eco::CollectibleId::Dawn_BrassGnomon);
+        for (const eco::SolarMirror& mir : world.zone_mechanics.solar_mirrors) {
+            const float dist_p0 = p0_pos.DistanceTo(mir.pos);
+            const bool active_hit = (mir.incidence_angle_deg > 0.05f);
+            if (!active_hit && !show_goniometer && dist_p0 > 130.0f) {
+                continue;
+            }
+            const float n_rad = eco::deg2rad(mir.normal_angle_deg);
+            const Vector2 mc{mir.pos.x, mir.pos.y};
+            const Vector2 n_tip{mc.x + std::cos(n_rad) * 28.0f, mc.y + std::sin(n_rad) * 28.0f};
+            DrawCircleLines(static_cast<int>(mc.x), static_cast<int>(mc.y), 20.0f, pal::WithAlpha(pal::kChalkCyan, 155));
+            DrawArrow2D(mc, n_tip, 1.8f, pal::WithAlpha(pal::kChalkCyan, 210));
+            if (active_hit && (show_goniometer || dist_p0 <= 165.0f)) {
+                DrawWorldLabelTag(
+                    TextFormat("Specchio #%d: theta_i = theta_r = %.0f deg", mir.id, mir.incidence_angle_deg),
+                    mc.x,
+                    mc.y - 36.0f,
+                    pal::kChalkCyan,
+                    pal::kParchmentText);
+            }
         }
     }
 

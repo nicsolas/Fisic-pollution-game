@@ -21,6 +21,8 @@ struct SaveSummary {
     int total_relics = 16;
     bool simulation_completed = false;
     bool hard_physics_mode = false;
+    bool pure_physics_mastery = false;
+    int hard_mode_monuments = 0;
     std::string location_name{};
     std::string chapter_title{};
     std::string timestamp{};

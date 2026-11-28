@@ -446,7 +446,7 @@ void DrawCalibrationDiagram(
                     prev = {x, y};
                 }
                 DrawTextShadow(TextFormat("f = %.1f Hz", val), static_cast<int>(diag_r.x) + 12, static_cast<int>(diag_r.y + diag_r.height) - 34, 12, live_col);
-                DrawTextShadow("Oscilloscopio neutro (Q=3) — Fisica Pura", static_cast<int>(diag_r.x) + 12, static_cast<int>(diag_r.y + diag_r.height) - 18, 11, pal::kAmberGlow);
+                DrawTextShadow("Oscilloscopio neutro (Q=3) - Fisica Pura", static_cast<int>(diag_r.x) + 12, static_cast<int>(diag_r.y + diag_r.height) - 18, 11, pal::kAmberGlow);
             } else {
                 DrawLineEx({gx0, gy_bot}, {gx1, gy_bot}, 1.4f, pal::WithAlpha(pal::kBronzeBright, 150));
                 const float y_thresh = gy_bot - gh * machine.Threshold();
@@ -559,6 +559,528 @@ void DrawCalibrationDiagram(
     }
 }
 
+// =============================================================================
+// OVERLAY 1 DEL RIFUGIO DI ELENA: LAVAGNA DELLE SEI LEGGI FISICHE
+// =============================================================================
+void DrawWorkshopBlackboardModal(eco::WorldContext& world, bool allow_mouse_input) {
+    if (!world.workshop_blackboard_open) {
+        return;
+    }
+
+    DrawRectangle(0, 0, eco::kWindowWidth, eco::kWindowHeight, Color{5, 10, 16, 218});
+    const int box_w = 1140;
+    const int box_h = 644;
+    const int bx = (eco::kWindowWidth - box_w) / 2;
+    const int by = (eco::kWindowHeight - box_h) / 2;
+
+    const bool mastery = world.IsPurePhysicsMasteryEarned();
+    const int hard_count = world.HardModeMonumentsCount();
+    const char* title = TextFormat(
+        "LAVAGNA DELLE SEI LEGGI FISICHE - LOGGIA DELL'ALBA  |  Monumenti: %d/6  |  Fisica Pura: %d/6%s",
+        world.ActivatedMonumentsCount(),
+        hard_count,
+        mastery ? " [MAESTRO DELLA FISICA PURA]" : (world.hard_physics_mode ? " [MODALITA' FISICA PURA ATTIVA]" : ""));
+    DrawPanelWithHeader(
+        Rectangle{static_cast<float>(bx), static_cast<float>(by), static_cast<float>(box_w), static_cast<float>(box_h)},
+        38,
+        title,
+        mastery ? pal::kPurePhysicsGold : pal::kChalkboardFrame);
+
+    // Medaglione Fisica Pura nell'header
+    DrawPurePhysicsBadge(
+        {static_cast<float>(bx + box_w - 170), static_cast<float>(by + 20)},
+        11.0f,
+        mastery,
+        world.sim_time);
+
+    const Vector2 mouse = GetMousePosition();
+    const bool mouse_clicked = allow_mouse_input && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    const ControllerPrompts prompts = GetActiveControllerPrompts();
+
+    const Rectangle btn_close{
+        static_cast<float>(bx + box_w - 144),
+        static_cast<float>(by + 6),
+        128.0f,
+        26.0f
+    };
+    const bool hover_close = allow_mouse_input && CheckCollisionPointRec(mouse, btn_close);
+    DrawRectangleRec(btn_close, hover_close ? Color{62, 82, 104, 255} : Color{32, 44, 58, 245});
+    DrawRectangleLinesEx(btn_close, 1.3f, hover_close ? pal::kAmberGlow : pal::kBronze);
+    DrawTextShadow(
+        prompts.controller_active ? TextFormat("%s Chiudi", prompts.cancel) : "[ESC / E] Chiudi",
+        static_cast<int>(btn_close.x) + 12,
+        static_cast<int>(btn_close.y) + 6,
+        12,
+        pal::kParchmentText);
+
+    // Fascia Costanti Fondamentali di Meridia
+    const Rectangle const_bar{
+        static_cast<float>(bx + 20),
+        static_cast<float>(by + 46),
+        static_cast<float>(box_w - 40),
+        34.0f
+    };
+    DrawRectangleRec(const_bar, pal::kChalkboardSlate);
+    DrawRectangleLinesEx(const_bar, 1.4f, pal::kChalkboardFrame);
+    DrawTextShadow(
+        "COSTANTI FONDAMENTALI DI MERIDIA:   rho_acqua = 1000 kg/m^3   |   g = 9.81 m/s^2   |   Q_giada = 3.0   |   T_fredda = 300.0 K   |   Stab. Armonico ~ 70%",
+        bx + 34,
+        by + 57,
+        12,
+        pal::kChalkAmber);
+
+    // Griglia 3x2 dei 6 Quadranti delle Leggi Fisiche
+    const float card_w = 356.0f;
+    const float card_h = 264.0f;
+    const float gap_x = 16.0f;
+    const float gap_y = 14.0f;
+
+    static constexpr const char* kMachineLocNames[6] = {
+        "Terrazze dell'Alba (Overworld)",
+        "Cisterne Ipogee (Struttura)",
+        "Torre del Pendolo (Struttura)",
+        "Giardini Sospesi (Overworld)",
+        "Camera Geotermica (Struttura)",
+        "Santuario dell'Armonia (Overworld)"
+    };
+
+    for (int i = 0; i < 6; ++i) {
+        const auto mtype = static_cast<eco::MachineType>(i);
+        const eco::Machine& m = world.GetMachine(mtype);
+        const int col = i % 3;
+        const int row = i / 3;
+        const float cx = static_cast<float>(bx + 20) + static_cast<float>(col) * (card_w + gap_x);
+        const float cy = static_cast<float>(by + 90) + static_cast<float>(row) * (card_h + gap_y);
+        const Rectangle cr{cx, cy, card_w, card_h};
+
+        Color accent = pal::kChalkCyan;
+        const char* state_lbl = "DA CALIBRARE";
+        if (m.state == eco::MachineState::CleanActive) {
+            accent = pal::kChalkEmerald;
+            state_lbl = "ARMONIA PULITA";
+        } else if (m.approach == eco::CalibrationApproach::RiskyEfficient) {
+            accent = pal::kChalkAmber;
+            state_lbl = "REGIME CRITICO";
+        } else if (m.state == eco::MachineState::BypassedDirty) {
+            accent = pal::kAccentDirty;
+            state_lbl = "BYPASS A PECE";
+        }
+
+        DrawRectangleRec(cr, pal::kChalkboardSlate);
+        DrawRectangleRec(Rectangle{cr.x, cr.y, cr.width, 28.0f}, pal::WithAlpha(accent, 42));
+        DrawRectangleLinesEx(cr, 1.8f, m.calibrated_in_hard_mode ? pal::kPurePhysicsGold : accent);
+
+        const int tx = static_cast<int>(cr.x) + 12;
+        const int max_tw = static_cast<int>(cr.width) - 24;
+
+        DrawTextShadow(
+            TextFormat("%d. %s", i + 1, eco::MachineName(mtype)),
+            tx,
+            static_cast<int>(cr.y) + 6,
+            14,
+            accent);
+
+        const int st_w = MeasureUiText(state_lbl, 11);
+        DrawTextShadow(
+            state_lbl,
+            static_cast<int>(cr.x + cr.width) - st_w - (m.calibrated_in_hard_mode ? 30 : 10),
+            static_cast<int>(cr.y) + 8,
+            11,
+            accent);
+        if (m.calibrated_in_hard_mode) {
+            DrawPurePhysicsBadge(
+                {cr.x + cr.width - 15.0f, cr.y + 14.0f},
+                7.5f,
+                true,
+                world.sim_time);
+        }
+
+        DrawTextShadow(
+            kMachineLocNames[i],
+            tx,
+            static_cast<int>(cr.y) + 34,
+            11,
+            Color{174, 196, 214, 230});
+
+        // Box Formula in Gesso
+        const Rectangle form_r{cr.x + 10.0f, cr.y + 52.0f, cr.width - 20.0f, 44.0f};
+        DrawRectangleRec(form_r, Color{14, 20, 26, 235});
+        DrawRectangleLinesEx(form_r, 1.1f, pal::WithAlpha(pal::kChalkWhite, 120));
+        DrawTextShadow(
+            FitModalText(eco::MachineLawName(mtype), max_tw - 12, 12).c_str(),
+            tx + 6,
+            static_cast<int>(form_r.y) + 5,
+            12,
+            pal::kChalkAmber);
+        DrawTextShadow(
+            FitModalText(TextFormat("Formula:  %s", eco::MachineFormulaLabel(mtype)), max_tw - 12, 13).c_str(),
+            tx + 6,
+            static_cast<int>(form_r.y) + 23,
+            13,
+            pal::kChalkWhite);
+
+        // Rilievi Empirici sul Campo (ObservationNode associati al monumento)
+        const std::vector<eco::ObservationNode> nodes = world.GetEmpiricalNodesForMachine(mtype);
+        int inspected_cnt = 0;
+        const char* first_inspected_reading = nullptr;
+        for (const auto& n : nodes) {
+            if (n.inspected) {
+                ++inspected_cnt;
+                if (first_inspected_reading == nullptr && n.reading_text != nullptr && n.reading_text[0] != '\0') {
+                    first_inspected_reading = n.reading_text;
+                }
+            }
+        }
+
+        DrawTextShadow(
+            TextFormat("RILIEVI EMPIRICI SUL CAMPO (%d/%d stazioni osservate):", inspected_cnt, static_cast<int>(nodes.size())),
+            tx,
+            static_cast<int>(cr.y) + 104,
+            11,
+            inspected_cnt > 0 ? pal::kChalkEmerald : pal::kChalkAmber);
+
+        const char* raw_summary = eco::WorldContext::MachineEmpiricalRawDataSummary(mtype);
+        DrawTextShadow(
+            FitModalText(raw_summary, max_tw, 12).c_str(),
+            tx,
+            static_cast<int>(cr.y) + 122,
+            12,
+            pal::kChalkWhite);
+
+        if (first_inspected_reading != nullptr) {
+            DrawTextShadow(
+                FitModalText(TextFormat("Nota Taccuino: %s", first_inspected_reading), max_tw, 11).c_str(),
+                tx,
+                static_cast<int>(cr.y) + 140,
+                11,
+                Color{188, 224, 214, 235});
+        } else {
+            DrawTextShadow(
+                "Nota: ispeziona le Stazioni [E] sul campo per annotare il rilievo completo.",
+                tx,
+                static_cast<int>(cr.y) + 140,
+                11,
+                Color{168, 184, 198, 215});
+        }
+
+        DrawDivider(tx, static_cast<int>(cr.y) + 162, max_tw, pal::WithAlpha(pal::kChalkboardFrame, 165));
+
+        DrawTextShadow("DEDUZIONE & CALCOLO MANUALE:", tx, static_cast<int>(cr.y) + 170, 11, pal::kChalkCyan);
+        DrawTextShadow(
+            FitModalText(eco::WorldContext::MachineEmpiricalDerivationHint(mtype), max_tw, 11).c_str(),
+            tx,
+            static_cast<int>(cr.y) + 188,
+            11,
+            pal::kChalkAmber);
+
+        // Stato attuale del parametro sul monumento (nessuno spoiler del target se Broken!)
+        const Rectangle stat_r{cr.x + 10.0f, cr.y + card_h - 50.0f, cr.width - 20.0f, 40.0f};
+        DrawRectangleRec(stat_r, Color{12, 18, 24, 230});
+        DrawRectangleLinesEx(stat_r, 1.0f, pal::WithAlpha(accent, 150));
+        if (m.state != eco::MachineState::Broken) {
+            DrawTextShadow(
+                FitModalText(
+                    TextFormat(
+                        "Calibrato: %.2f %s  |  Stab. %.0f%%  |  Rend. %.0f%%%s",
+                        m.current_param,
+                        eco::MachineUnit(mtype),
+                        m.stabilizer_value * 100.0f,
+                        m.LiveEfficiency() * 100.0f,
+                        m.calibrated_in_hard_mode ? " [FISICA PURA]" : ""),
+                    max_tw - 12,
+                    11).c_str(),
+                tx + 6,
+                static_cast<int>(stat_r.y) + 6,
+                11,
+                accent);
+            DrawTextShadow(
+                m.calibrated_in_hard_mode
+                    ? "Sigillo del Calcolo Puro ottenuto su questo monumento!"
+                    : "Monumento attivo nella Conca di Meridia.",
+                tx + 6,
+                static_cast<int>(stat_r.y) + 22,
+                11,
+                m.calibrated_in_hard_mode ? pal::kPurePhysicsGold : pal::kParchmentText);
+        } else {
+            DrawTextShadow(
+                TextFormat("Valore iniziale a banco: %.2f %s (Monumento inattivo)", m.current_param, eco::MachineUnit(mtype)),
+                tx + 6,
+                static_cast<int>(stat_r.y) + 6,
+                11,
+                Color{184, 196, 210, 230});
+            DrawTextShadow(
+                "Calcola il parametro dalla formula qui sopra e imposta il banco sul posto.",
+                tx + 6,
+                static_cast<int>(stat_r.y) + 22,
+                11,
+                pal::kChalkCyan);
+        }
+    }
+
+    if (mouse_clicked && CheckCollisionPointRec(mouse, btn_close)) {
+        world.workshop_blackboard_open = false;
+    }
+}
+
+// =============================================================================
+// OVERLAY 2 DEL RIFUGIO DI ELENA: TAVOLO GEODETICO DEI VIAGGI RAPIDI
+// =============================================================================
+void DrawWorkshopFastTravelModal(eco::WorldContext& world, bool allow_mouse_input) {
+    if (!world.workshop_fast_travel_open) {
+        return;
+    }
+
+    DrawRectangle(0, 0, eco::kWindowWidth, eco::kWindowHeight, Color{5, 10, 16, 218});
+    const int box_w = 1120;
+    const int box_h = 632;
+    const int bx = (eco::kWindowWidth - box_w) / 2;
+    const int by = (eco::kWindowHeight - box_h) / 2;
+
+    const char* title = TextFormat(
+        "TAVOLO GEODETICO - CONDOTTI DI SPEDIZIONE (VIAGGIO RAPIDO)  |  Distretti Rilevati: %d/6",
+        world.VisitedZonesCount());
+    DrawPanelWithHeader(
+        Rectangle{static_cast<float>(bx), static_cast<float>(by), static_cast<float>(box_w), static_cast<float>(box_h)},
+        38,
+        title,
+        pal::kGeodesicGridCyan);
+
+    const Vector2 mouse = GetMousePosition();
+    const bool mouse_clicked = allow_mouse_input && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    const ControllerPrompts prompts = GetActiveControllerPrompts();
+
+    const Rectangle btn_close{
+        static_cast<float>(bx + box_w - 144),
+        static_cast<float>(by + 6),
+        128.0f,
+        26.0f
+    };
+    const bool hover_close = allow_mouse_input && CheckCollisionPointRec(mouse, btn_close);
+    DrawRectangleRec(btn_close, hover_close ? Color{62, 82, 104, 255} : Color{32, 44, 58, 245});
+    DrawRectangleLinesEx(btn_close, 1.3f, hover_close ? pal::kAmberGlow : pal::kBronze);
+    DrawTextShadow(
+        prompts.controller_active ? TextFormat("%s Chiudi", prompts.cancel) : "[ESC / E] Chiudi",
+        static_cast<int>(btn_close.x) + 12,
+        static_cast<int>(btn_close.y) + 6,
+        12,
+        pal::kParchmentText);
+
+    // Mappa Costellazione Geodetica Orizzontale in alto (by + 48 .. by + 150)
+    const Rectangle map_bar{
+        static_cast<float>(bx + 20),
+        static_cast<float>(by + 48),
+        static_cast<float>(box_w - 40),
+        102.0f
+    };
+    DrawRectangleRec(map_bar, Color{10, 18, 28, 244});
+    DrawRectangleLinesEx(map_bar, 1.4f, pal::WithAlpha(pal::kGeodesicGridCyan, 195));
+
+    DrawTextShadow(
+        "RETE ANULARE DEI CONDOTTI GEODETICI DELL'ERA I - Seleziona un distretto [A/D, 1-6, Mouse] e premi [INVIO / Click] per viaggiare:",
+        bx + 34,
+        by + 56,
+        12,
+        pal::kGeodesicGridCyan);
+
+    const float node_y = static_cast<float>(by + 108);
+    const float node_x0 = static_cast<float>(bx + 104);
+    const float node_step = 182.0f;
+    for (int z = 0; z < 6; ++z) {
+        const auto zid = static_cast<eco::ZoneId>(z);
+        const float nx = node_x0 + static_cast<float>(z) * node_step;
+        if (z < 5) {
+            const bool next_ok = world.CanFastTravelTo(static_cast<eco::ZoneId>(z + 1));
+            DrawLineEx(
+                {nx + 16.0f, node_y},
+                {nx + node_step - 16.0f, node_y},
+                2.4f,
+                next_ok ? pal::WithAlpha(pal::kGeodesicGridCyan, 205) : Color{68, 82, 96, 150});
+        }
+        const bool can_travel = world.CanFastTravelTo(zid);
+        const bool is_sel = (world.workshop_selected_zone_index == z);
+        const Color zcol = can_travel ? pal::ZoneAccentColor(zid) : Color{108, 120, 134, 185};
+        if (is_sel) {
+            const float pulse = 0.5f + 0.5f * std::sin(world.sim_time * 4.5f);
+            DrawCircleLines(static_cast<int>(nx), static_cast<int>(node_y), 19.0f + pulse * 3.0f, pal::kPurePhysicsGold);
+        }
+        DrawCircleV({nx, node_y}, 13.0f, Color{16, 26, 38, 250});
+        DrawCircleLines(static_cast<int>(nx), static_cast<int>(node_y), 13.0f, zcol);
+        DrawCircleV({nx, node_y}, can_travel ? 6.5f : 3.0f, zcol);
+        const char* z_num = TextFormat("%d", z + 1);
+        DrawTextShadow(z_num, static_cast<int>(nx) - 3, static_cast<int>(node_y) - 28, 11, is_sel ? pal::kPurePhysicsGold : zcol);
+        const std::string short_z = FitModalText(eco::ZoneName(zid), 160, 11);
+        const int zw = MeasureUiText(short_z.c_str(), 11);
+        DrawTextShadow(short_z.c_str(), static_cast<int>(nx) - zw / 2, static_cast<int>(node_y) + 17, 11, can_travel ? pal::kParchmentText : GRAY);
+    }
+
+    // Scorciatoie tastiera 1..6 mentre il modal e' aperto
+    if (allow_mouse_input) {
+        static constexpr int kNumKeys[6] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX};
+        for (int z = 0; z < 6; ++z) {
+            if (IsKeyPressed(kNumKeys[z])) {
+                world.workshop_selected_zone_index = z;
+                const auto zid = static_cast<eco::ZoneId>(z);
+                if (world.CanFastTravelTo(zid)) {
+                    (void)world.ExecuteWorkshopFastTravel(zid);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Griglia 3x2 delle 6 Schede Distretto (by + 162 .. by + 616)
+    const float card_w = 348.0f;
+    const float card_h = 216.0f;
+    const float gap_x = 18.0f;
+    const float gap_y = 16.0f;
+
+    static constexpr eco::MachineType kZoneMachine[6] = {
+        eco::MachineType::SolarArray,
+        eco::MachineType::HydroTurbine,
+        eco::MachineType::PendulumRegulator,
+        eco::MachineType::HarmonicResonator,
+        eco::MachineType::ThermalExchanger,
+        eco::MachineType::CentralAstrolabe
+    };
+
+    for (int z = 0; z < 6; ++z) {
+        const auto zid = static_cast<eco::ZoneId>(z);
+        const int col = z % 3;
+        const int row = z / 3;
+        const float cx = static_cast<float>(bx + 20) + static_cast<float>(col) * (card_w + gap_x);
+        const float cy = static_cast<float>(by + 162) + static_cast<float>(row) * (card_h + gap_y);
+        const Rectangle cr{cx, cy, card_w, card_h};
+
+        const bool visited = world.IsZoneVisited(zid);
+        const bool can_travel = world.CanFastTravelTo(zid);
+        const bool hovered = allow_mouse_input && CheckCollisionPointRec(mouse, cr);
+        if (hovered && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            world.workshop_selected_zone_index = z;
+        }
+        const bool selected = (world.workshop_selected_zone_index == z);
+        const Color z_accent = can_travel ? pal::ZoneAccentColor(zid) : Color{112, 124, 138, 185};
+
+        DrawRectangleRec(
+            cr,
+            selected
+                ? Color{20, 38, 52, 248}
+                : (hovered ? Color{18, 32, 44, 242} : Color{12, 20, 30, 232}));
+        DrawRectangleRec(
+            Rectangle{cr.x, cr.y, cr.width, 28.0f},
+            can_travel ? pal::WithAlpha(z_accent, selected ? 76 : 44) : Color{20, 28, 36, 235});
+        DrawRectangleLinesEx(
+            cr,
+            selected ? 2.4f : (hovered ? 1.8f : 1.2f),
+            selected ? pal::kPurePhysicsGold : z_accent);
+
+        const int tx = static_cast<int>(cr.x) + 12;
+        const int max_tw = static_cast<int>(cr.width) - 24;
+
+        DrawTextShadow(
+            TextFormat("[%d] %s", z + 1, eco::ZoneName(zid)),
+            tx,
+            static_cast<int>(cr.y) + 6,
+            14,
+            can_travel ? z_accent : GRAY);
+
+        DrawTextShadow(
+            FitModalText(eco::ZoneSubtitle(zid), max_tw, 11).c_str(),
+            tx,
+            static_cast<int>(cr.y) + 34,
+            11,
+            Color{184, 202, 218, 230});
+
+        const eco::ZoneEcoStatus zeco = world.ComputeZoneEcoStatus(zid);
+        const eco::Machine& zm = world.GetMachine(kZoneMachine[z]);
+        const Color m_col = (zm.state == eco::MachineState::CleanActive)
+                                ? pal::kAccentClean
+                                : (zm.approach == eco::CalibrationApproach::RiskyEfficient
+                                       ? pal::kAmberGlow
+                                       : (zm.state == eco::MachineState::BypassedDirty ? pal::kAccentDirty : pal::kChalkCyan));
+
+        DrawDivider(tx, static_cast<int>(cr.y) + 54, max_tw, pal::WithAlpha(z_accent, 140));
+
+        DrawTextShadow(
+            TextFormat(
+                "Stato Condotto: %s",
+                visited ? "ESPLORATO (Varco Attivo)" : (can_travel ? "SBLOCCATO (Pronto alla Spedizione)" : "SIGILLATO (Completa Zona Precedente)")),
+            tx,
+            static_cast<int>(cr.y) + 62,
+            11,
+            can_travel ? pal::kJadeGlow : pal::kAmberGlow);
+
+        DrawTextShadow(
+            FitModalText(
+                TextFormat("Monumento: %s (%s)", eco::MachineName(zm.type), eco::CalibrationApproachName(zm.approach)),
+                max_tw,
+                11).c_str(),
+            tx,
+            static_cast<int>(cr.y) + 82,
+            11,
+            m_col);
+
+        DrawTextShadow(
+            TextFormat(
+                "Ecosistema: %s  |  Vitalita': %.0f%%",
+                eco::EcoHealthBandName(zeco.band),
+                zeco.local_vitality * 100.0f),
+            tx,
+            static_cast<int>(cr.y) + 102,
+            11,
+            pal::kParchmentText);
+
+        DrawTextShadow(
+            TextFormat(
+                "Reliquie Distretto: %d/%d raccolte",
+                world.collectibles.CollectedInZone(zid),
+                world.collectibles.TotalInZone(zid)),
+            tx,
+            static_cast<int>(cr.y) + 122,
+            11,
+            pal::kBronzeBright);
+
+        if (zm.calibrated_in_hard_mode) {
+            DrawTextShadow(
+                "Certificato in Fisica Pura!",
+                tx,
+                static_cast<int>(cr.y) + 142,
+                11,
+                pal::kPurePhysicsGold);
+        }
+
+        const Rectangle btn_go{cr.x + 12.0f, cr.y + cr.height - 44.0f, cr.width - 24.0f, 32.0f};
+        DrawRectangleRec(
+            btn_go,
+            can_travel
+                ? ((selected || hovered) ? pal::WithAlpha(z_accent, 95) : pal::WithAlpha(z_accent, 48))
+                : Color{22, 28, 36, 225});
+        DrawRectangleLinesEx(btn_go, can_travel ? 1.8f : 1.0f, can_travel ? z_accent : GRAY);
+
+        const char* act_lbl = can_travel
+                                  ? (selected ? "[INVIO / Click] VIAGGIA ORA" : "[Click] Viaggia verso questo Distretto")
+                                  : "CONDOTTO GEODETICO SIGILLATO";
+        const int aw = MeasureUiText(act_lbl, 12);
+        DrawTextShadow(
+            act_lbl,
+            static_cast<int>(btn_go.x + (btn_go.width - static_cast<float>(aw)) * 0.5f),
+            static_cast<int>(btn_go.y) + 9,
+            12,
+            can_travel ? RAYWHITE : GRAY);
+
+        if (mouse_clicked && hovered) {
+            world.workshop_selected_zone_index = z;
+            if (can_travel) {
+                (void)world.ExecuteWorkshopFastTravel(zid);
+                return;
+            }
+        }
+    }
+
+    if (mouse_clicked && CheckCollisionPointRec(mouse, btn_close)) {
+        world.workshop_fast_travel_open = false;
+    }
+}
+
 } // namespace
 
 
@@ -610,9 +1132,17 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
         pal::kAccentClean,
         pal::WithAlpha(pal::kBronze, 200));
 
-    // Contatore Reliquie & Monumenti
+    // Contatore Reliquie, Monumenti & Badge Fisica Pura
     const int rel_x = 612;
-    DrawRelicGlyph(1, {static_cast<float>(rel_x + 11), 26.0f}, 9.5f, pal::kBronzeBright, true, world.sim_time);
+    if (world.hard_physics_mode || world.IsPurePhysicsMasteryEarned() || world.HardModeMonumentsCount() > 0) {
+        DrawPurePhysicsBadge(
+            {static_cast<float>(rel_x + 11), 26.0f},
+            10.5f,
+            world.IsPurePhysicsMasteryEarned(),
+            world.sim_time);
+    } else {
+        DrawRelicGlyph(1, {static_cast<float>(rel_x + 11), 26.0f}, 9.5f, pal::kBronzeBright, true, world.sim_time);
+    }
     DrawTextShadow(
         TextFormat("RELIQUIE %d/%d", world.collectibles.CollectedCount(), world.collectibles.TotalCount()),
         rel_x + 26,
@@ -620,11 +1150,15 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
         12,
         pal::kBronzeBright);
     DrawTextShadow(
-        TextFormat("MONUMENTI %d/5", ActivatedCoreMonumentsCount(world)),
+        world.hard_physics_mode || world.IsPurePhysicsMasteryEarned()
+            ? TextFormat("FISICA PURA %d/6", world.HardModeMonumentsCount())
+            : TextFormat("MONUMENTI %d/5", ActivatedCoreMonumentsCount(world)),
         rel_x + 26,
         27,
         11,
-        pal::kJadeGlow);
+        world.IsPurePhysicsMasteryEarned()
+            ? pal::kPurePhysicsGold
+            : (world.hard_physics_mode ? pal::kAmberGlow : pal::kJadeGlow));
 
     // Badge comandi compatti a destra (nessuna sovrapposizione; icone controller se attivo)
     int bx_hint = 768;
@@ -933,12 +1467,33 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
         DrawRectangleRec(left_bench, Color{12, 20, 30, 236});
         DrawRectangleLinesEx(left_bench, 1.3f, pal::WithAlpha(hard_mode ? pal::kAmberGlow : pal::kUiBorderBronze, 195));
 
+        const std::vector<eco::ObservationNode> emp_nodes = world.GetEmpiricalNodesForMachine(machine.type);
+        int emp_inspected_count = 0;
+        const char* emp_first_note = nullptr;
+        for (const auto& en : emp_nodes) {
+            if (en.inspected) {
+                ++emp_inspected_count;
+                if (emp_first_note == nullptr && en.reading_text != nullptr && en.reading_text[0] != '\0') {
+                    emp_first_note = en.reading_text;
+                }
+            }
+        }
+
         if (hard_mode) {
+            DrawPurePhysicsBadge(
+                {static_cast<float>(bx + 44), static_cast<float>(by + 124)},
+                8.5f,
+                machine.calibrated_in_hard_mode || world.IsPurePhysicsMasteryEarned(),
+                world.sim_time);
             const std::string hard_banner = FitModalText(
-                "FISICA PURA: tacche, barre verdi e percentuali live rimosse. Calcola il valore e usa Rotellina/Slider (Shift=Fine)!",
-                660,
+                TextFormat(
+                    "TACCUINO FISICA PURA (%d/%d rilievi): %s",
+                    emp_inspected_count,
+                    static_cast<int>(emp_nodes.size()),
+                    eco::WorldContext::MachineEmpiricalRawDataSummary(machine.type)),
+                638,
                 12);
-            DrawTextShadow(hard_banner.c_str(), bx + 36, by + 117, 12, pal::kAmberGlow);
+            DrawTextShadow(hard_banner.c_str(), bx + 58, by + 117, 12, pal::kPurePhysicsGold);
         } else if (target_revealed) {
             const float half_w =
                 machine.clean_stabilizer_half_window *
@@ -1124,7 +1679,7 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
                     pal::kAccentDirty);
             } else {
                 DrawTextShadow(
-                    "Anteprima live disattivata (Fisica Pura) — Verifica il tuo calcolo con [T] SPERIMENTA o conferma.",
+                    "Anteprima live disattivata (Fisica Pura) - Verifica il tuo calcolo con [T] SPERIMENTA o conferma.",
                     bx + 36,
                     by + 234,
                     13,
@@ -1164,17 +1719,25 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
         if (tools_active.empty()) {
             tools_active = "Strumenti Reliquia: esplora la zona per trovare Stele di Misura o Semi d'Ulivo.";
         }
-        const std::string fitted_tools = FitModalText(tools_active, 660, 12);
-        DrawTextShadow(
-            fitted_tools.c_str(),
-            bx + 36,
-            by + 258,
-            12,
-            (world.calibration_modal.precision_relic_active ||
-             world.calibration_modal.piezometric_relic_active ||
-             world.calibration_modal.olive_seed_bonus_active)
-                ? pal::kJadeGlow
-                : Color{168, 198, 212, 225});
+        if (hard_mode) {
+            const std::string deriv_line = FitModalText(
+                TextFormat("Formula & Calcolo: %s", eco::WorldContext::MachineEmpiricalDerivationHint(machine.type)),
+                660,
+                12);
+            DrawTextShadow(deriv_line.c_str(), bx + 36, by + 258, 12, pal::kJadeGlow);
+        } else {
+            const std::string fitted_tools = FitModalText(tools_active, 660, 12);
+            DrawTextShadow(
+                fitted_tools.c_str(),
+                bx + 36,
+                by + 258,
+                12,
+                (world.calibration_modal.precision_relic_active ||
+                 world.calibration_modal.piezometric_relic_active ||
+                 world.calibration_modal.olive_seed_bonus_active)
+                    ? pal::kJadeGlow
+                    : Color{168, 198, 212, 225});
+        }
 
         // Diagramma fisico interattivo a destra
         const Rectangle diag_rect{
@@ -1275,6 +1838,34 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
                            ? "-> Finestra Supercritica attiva! Puoi scegliere [R] Rischiosa o affinare per l'Armonia."
                            : "-> Regola il cursore seguendo la direzione fisica indicata o riprova [T] Sperimenta.");
             DrawTextShadow(status_hint, rep_x, by + 378, 12, pal::kJadeGlow);
+        } else if (hard_mode) {
+            DrawTextShadow(
+                TextFormat(
+                    "TACCUINO DI CAMPO - FISICA PURA (%d/%d Stazioni di Osservazione ispezionate):",
+                    emp_inspected_count,
+                    static_cast<int>(emp_nodes.size())),
+                rep_x,
+                by + 308,
+                13,
+                pal::kPurePhysicsGold);
+            const std::string raw_line = FitModalText(
+                TextFormat("Dati Empirici Rilevati: %s", eco::WorldContext::MachineEmpiricalRawDataSummary(machine.type)),
+                rep_max_w,
+                12);
+            DrawTextShadow(raw_line.c_str(), rep_x, by + 332, 12, pal::kParchmentText);
+            const std::string note_line = FitModalText(
+                emp_first_note != nullptr
+                    ? TextFormat("Rilievo sul Posto: %s", emp_first_note)
+                    : TextFormat("Guida al Calcolo: %s", eco::WorldContext::MachineEmpiricalDerivationHint(machine.type)),
+                rep_max_w,
+                12);
+            DrawTextShadow(note_line.c_str(), rep_x, by + 354, 12, pal::kJadeGlow);
+            DrawTextShadow(
+                "Regola il parametro con Rotellina/Slider (Shift = Fine 0.25x), poi premi [T] SPERIMENTA o conferma!",
+                rep_x,
+                by + 378,
+                12,
+                pal::kAmberGlow);
         } else {
             DrawTextShadow(
                 "3. SPERIMENTA & 4. CONSEGUENZA: Nessun impulso di prova ancora eseguito su questo monumento.",
@@ -1492,6 +2083,10 @@ void DrawHudAndCalibrationModalScreenSpace(eco::WorldContext& world, bool allow_
             s_hard_reject_timer = 2.6f;
         }
     }
+
+    // 5. Overlay del Rifugio / Laboratorio di Elena (Lavagna delle Sei Leggi & Tavolo Geodetico)
+    DrawWorkshopBlackboardModal(world, allow_mouse_input);
+    DrawWorkshopFastTravelModal(world, allow_mouse_input);
 }
 
 } // namespace eco::app

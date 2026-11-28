@@ -268,7 +268,48 @@ void BuildOuterShell(
     return map;
 }
 
+// ============================================================================
+// 4. ElenaWorkshop (Rifugio di Elena - Loggia dell'Alba) - 18x36
+// ============================================================================
+[[nodiscard]] Tilemap BuildElenaWorkshopMap(float tile_size) {
+    const StructureSpawnLayout layout = GetStructureLayout(StructureId::ElenaWorkshop);
+    const int kR = layout.rows; // 18
+    const int kC = layout.cols; // 36
+    std::vector<std::uint8_t> cells(
+        static_cast<std::size_t>(kR * kC),
+        static_cast<std::uint8_t>(TileId::Walkable));
+
+    BuildOuterShell(cells, kR, kC);
+
+    // Exit portal on west ground floor (row 15, cols 2..3)
+    for (const TileCoord& pt : layout.exit_portal_tiles) {
+        SetCell(cells, kR, kC, pt.row, pt.col, TileId::ExitPortal);
+    }
+
+    return Tilemap(kR, kC, std::move(cells), tile_size);
+}
+
 } // namespace
+
+Vec2 GetWorkshopBlackboardPos(float tile_size) noexcept {
+    const float ts = (std::isfinite(tile_size) && tile_size > 0.0f) ? tile_size : kTileSize;
+    return TileCenterPos({15, 9}, ts);
+}
+
+Vec2 GetWorkshopFastTravelPos(float tile_size) noexcept {
+    const float ts = (std::isfinite(tile_size) && tile_size > 0.0f) ? tile_size : kTileSize;
+    return TileCenterPos({15, 32}, ts);
+}
+
+Vec2 GetWorkshopRelicPedestalPos(int relic_index, float tile_size) noexcept {
+    const float ts = (std::isfinite(tile_size) && tile_size > 0.0f) ? tile_size : kTileSize;
+    const int clamped_idx = std::clamp(relic_index, 0, kTotalCollectibles - 1);
+    return TileCenterPos({15, 13 + clamped_idx}, ts);
+}
+
+Vec2 GetWorkshopRelicPedestalPos(CollectibleId id, float tile_size) noexcept {
+    return GetWorkshopRelicPedestalPos(static_cast<int>(id), tile_size);
+}
 
 StructureSpawnLayout GetStructureLayout(StructureId id) noexcept {
     switch (id) {
@@ -308,6 +349,18 @@ StructureSpawnLayout GetStructureLayout(StructureId id) noexcept {
                 TileCoord{0, 0},
                 {TileCoord{9, 25}, TileCoord{9, 36}}
             };
+        case StructureId::ElenaWorkshop:
+            return StructureSpawnLayout{
+                StructureId::ElenaWorkshop,
+                18,
+                36,
+                TileCoord{15, 5},
+                {TileCoord{15, 2}, TileCoord{15, 3}},
+                TileCoord{15, 9},
+                false,
+                TileCoord{0, 0},
+                {TileCoord{15, 13}, TileCoord{15, 28}}
+            };
         case StructureId::Count:
             break;
     }
@@ -322,6 +375,8 @@ Tilemap BuildStructurePuzzleMap(StructureId id, float tile_size) {
             return BuildPendulumTowerMap(tile_size);
         case StructureId::GeothermalChamber:
             return BuildGeothermalChamberMap(tile_size);
+        case StructureId::ElenaWorkshop:
+            return BuildElenaWorkshopMap(tile_size);
         case StructureId::Count:
             break;
     }
@@ -366,8 +421,8 @@ void StructurePuzzleState::ResetForStructure(StructureId id, float tile_sz) {
                 false,
                 false,
                 "Colonna Piezometrica di Stevino",
-                "Le tacche in bronzo segnano quiete nominale dove il menisco sfiora la decima tacca metrica (~98 kPa).",
-                "Ipotesi Armonica: un battente moderato attorno alla tacca intermedia con smorzatore alto evita la cavitazione."
+                "Acqua dolce rho = 1000 kg/m^3 con g = 9.81 m/s^2; il manometro di bronzo della girante richiede una pressione nominale P_0 = 98.1 kPa (98100 Pa).",
+                "Legge di Stevino (P = rho * g * h): calcola il battente idrostatico h = P_0 / (rho * g) in metri con smorzatore ~0.70."
             });
             observation_nodes.push_back(ObservationNode{
                 21,
@@ -380,7 +435,7 @@ void StructurePuzzleState::ResetForStructure(StructureId id, float tile_sz) {
                 false,
                 false,
                 "Griglia di Sfogo Supercritico",
-                "I bulloni superiori mostrano segni di colpo d'ariete tra 12.5 m e 15.0 m a valvola spalancata.",
+                "Sovrapressione di colpo d'ariete rilevata tra 122.6 kPa e 147.2 kPa (+25%..+50% sul carico nominale) a valvola spalancata.",
                 "Ipotesi Critica: alzare il battente oltre 12.5 m con stabilizzatore aperto (<0.40) scatena spinta massima e apre lo Sfioratore Alto."
             });
             observation_nodes.push_back(ObservationNode{
@@ -440,6 +495,35 @@ void StructurePuzzleState::ResetForStructure(StructureId id, float tile_sz) {
             switches.push_back(MakeSwitch(2, {6, 30}, "III", tile_size));
             switches.push_back(MakeSwitch(3, {4, 9}, "IV", tile_size));
 
+            observation_nodes.push_back(ObservationNode{
+                30,
+                LocationId::PendulumTower,
+                ZoneId::WindPlateau,
+                {19, 14},
+                TileCenterPos({19, 14}, tile_size),
+                68.0f,
+                false,
+                false,
+                false,
+                "Scappamento della Campana Madre",
+                "Rilievo cronometrico: 10 periodi completi in 28.40 s (T_0 = 2.840 s) con g = 9.81 m/s^2. Formula: T = 2*pi * sqrt(L / g).",
+                "Isola la lunghezza L = g * (T_0 / (2*pi))^2 per accordare il braccio d'ottone in armonia (stab ~0.70)."
+            });
+            observation_nodes.push_back(ObservationNode{
+                31,
+                LocationId::PendulumTower,
+                ZoneId::WindPlateau,
+                {14, 27},
+                TileCenterPos({14, 27}, tile_size),
+                68.0f,
+                false,
+                false,
+                false,
+                "Tirante del Volano Supercritico",
+                "In regime forzato il perno tollera un periodo rallentato a T = 3.11..3.62 s (allungamento +20%..+62.5%) con smorzatore <0.40.",
+                "Ipotesi Critica: un braccio allungato con stabilizzatore aperto aumenta la coppia ma affatica gli ingranaggi della Torre."
+            });
+
             StructureGate bridge1{};
             bridge1.id = 0;
             bridge1.is_bridge = true;
@@ -479,6 +563,35 @@ void StructurePuzzleState::ResetForStructure(StructureId id, float tile_sz) {
             switches.push_back(MakeSwitch(1, {17, 18}, "V2", tile_size));
             switches.push_back(MakeSwitch(2, {9, 21}, "V3", tile_size));
             switches.push_back(MakeSwitch(3, {17, 37}, "V4", tile_size));
+
+            observation_nodes.push_back(ObservationNode{
+                40,
+                LocationId::GeothermalChamber,
+                ZoneId::FumaroleCaldera,
+                {17, 13},
+                TileCenterPos({17, 13}, tile_size),
+                68.0f,
+                false,
+                false,
+                false,
+                "Manometro Differenziale di Carnot",
+                "Dati di targa: sorgente fredda T_C = 300.0 K, rendimento nominale richiesto eta_C = 0.50 (50%). Legge: eta_C = 1 - (T_C / T_H).",
+                "Calcola la temperatura calda T_H = T_C / (1 - eta_C) in Kelvin con stabilizzatore armonico ~0.70."
+            });
+            observation_nodes.push_back(ObservationNode{
+                41,
+                LocationId::GeothermalChamber,
+                ZoneId::FumaroleCaldera,
+                {17, 30},
+                TileCenterPos({17, 30}, tile_size),
+                68.0f,
+                false,
+                false,
+                false,
+                "Valvola di Vapore Supercritico",
+                "Spingendo il rendimento di Carnot tra 55.9% e 62.5% (T_H molto oltre la soglia nominale, stab <0.40) il vapore urla ad alta spinta.",
+                "Ipotesi Critica: un regime endotermico tra 680 K e 800 K a smorzatore aperto massimizza la potenza ma logora il basalto."
+            });
 
             StructureGate bridge1{};
             bridge1.id = 0;
@@ -520,6 +633,12 @@ void StructurePuzzleState::ResetForStructure(StructureId id, float tile_sz) {
             gate2.required_switches = {0, 1, 2, 3}; // V1 && V2 && V3 && V4
             gate2.label = "Camera di Carnot";
             gates.push_back(std::move(gate2));
+            break;
+        }
+        case StructureId::ElenaWorkshop: {
+            title = "Rifugio del Portatore - Loggia dell'Alba";
+            hint_text = "Consulta la Lavagna delle Leggi [E], le Teche delle 4 Ere [E] o il Tavolo Geodetico [E]";
+            solved = true;
             break;
         }
         case StructureId::Count:
@@ -637,9 +756,10 @@ void StructurePuzzleState::EvaluateGates(
 
     const bool was_solved = solved;
     const bool final_gate_open =
-        !gates.empty() &&
-        (gates.back().open ||
-         (structure_id == StructureId::HypogeanCisterns && aux_stevino_valve_open));
+        (structure_id == StructureId::ElenaWorkshop) ||
+        (!gates.empty() &&
+         (gates.back().open ||
+          (structure_id == StructureId::HypogeanCisterns && aux_stevino_valve_open)));
     solved = final_gate_open;
     if (!was_solved && solved && events != nullptr) {
         events->puzzle_solved = true;

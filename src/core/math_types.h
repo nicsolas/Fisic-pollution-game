@@ -87,14 +87,16 @@ enum class StructureId : int {
     HypogeanCisterns = 0,  // Cisterne Ipogee
     PendulumTower = 1,     // Torre del Pendolo
     GeothermalChamber = 2, // Camera Geotermica
-    Count = 3
+    ElenaWorkshop = 3,     // Rifugio di Elena - Loggia dell'Alba
+    Count = 4
 };
 
 enum class LocationId : int {
     Overworld = 0,
     HypogeanCisterns = 1,
     PendulumTower = 2,
-    GeothermalChamber = 3
+    GeothermalChamber = 3,
+    ElenaWorkshop = 4
 };
 
 enum class MachineType : int {
@@ -221,6 +223,8 @@ enum class GuidanceAssistMode : int {
             return LocationId::PendulumTower;
         case StructureId::GeothermalChamber:
             return LocationId::GeothermalChamber;
+        case StructureId::ElenaWorkshop:
+            return LocationId::ElenaWorkshop;
         case StructureId::Count:
             break;
     }
@@ -235,6 +239,8 @@ enum class GuidanceAssistMode : int {
             return StructureId::PendulumTower;
         case LocationId::GeothermalChamber:
             return StructureId::GeothermalChamber;
+        case LocationId::ElenaWorkshop:
+            return StructureId::ElenaWorkshop;
         case LocationId::Overworld:
             break;
     }
@@ -289,6 +295,8 @@ enum class GuidanceAssistMode : int {
             return "Torre del Pendolo";
         case StructureId::GeothermalChamber:
             return "Camera Geotermica";
+        case StructureId::ElenaWorkshop:
+            return "Rifugio di Elena - Loggia dell'Alba";
         case StructureId::Count:
             break;
     }
@@ -303,6 +311,8 @@ enum class GuidanceAssistMode : int {
             return "Oculi solari e quadrante isocrono";
         case StructureId::GeothermalChamber:
             return "Colonne di basalto e scambiatore di Carnot";
+        case StructureId::ElenaWorkshop:
+            return "Osservatorio da campo, lavagna delle leggi e galleria delle ere";
         case StructureId::Count:
             break;
     }

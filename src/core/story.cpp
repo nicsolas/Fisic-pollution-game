@@ -223,9 +223,20 @@ void StoryDirector::Observe(const StorySnapshot& s) {
             case LocationId::GeothermalChamber:
                 Notify(StoryEvent::EnteredGeothermalChamber, s);
                 break;
+            case LocationId::ElenaWorkshop:
+                Notify(StoryEvent::EnteredWorkshop, s);
+                break;
             case LocationId::Overworld:
                 break;
         }
+    }
+
+    if (s.entered_workshop) {
+        Notify(StoryEvent::EnteredWorkshop, s);
+    }
+
+    if (s.pure_physics_mastery) {
+        Notify(StoryEvent::PurePhysicsMasteryUnlocked, s);
     }
 
     if (s.hydro_approach == CalibrationApproach::RiskyEfficient) {

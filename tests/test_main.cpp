@@ -2461,6 +2461,215 @@ void TestHardPhysicsModeCoreAndSave() {
     (void)eco::DeleteSaveFile(test_save_path);
 }
 
+void TestElenaWorkshopFastTravelPurePhysicsAndSpecularOptics() {
+    const std::string test_save_path = "test_tmp_workshop_pure_physics.sav";
+    (void)eco::DeleteSaveFile(test_save_path);
+
+    // 1. StructureId::ElenaWorkshop & LocationId::ElenaWorkshop enum contract
+    CHECK(static_cast<int>(eco::StructureId::ElenaWorkshop) == 3);
+    CHECK(static_cast<int>(eco::StructureId::Count) == 4);
+    CHECK(static_cast<int>(eco::LocationId::ElenaWorkshop) == 4);
+    CHECK(eco::LocationFromStructure(eco::StructureId::ElenaWorkshop) == eco::LocationId::ElenaWorkshop);
+    CHECK(eco::StructureFromLocation(eco::LocationId::ElenaWorkshop) == eco::StructureId::ElenaWorkshop);
+    CHECK(eco::OverworldSim::PortalZone(eco::StructureId::ElenaWorkshop) == eco::ZoneId::DawnTerraces);
+
+    const eco::StructureSpawnLayout ws_layout = eco::GetStructureLayout(eco::StructureId::ElenaWorkshop);
+    CHECK(ws_layout.structure_id == eco::StructureId::ElenaWorkshop);
+    CHECK(ws_layout.rows == 18 && ws_layout.cols == 36);
+
+    const eco::Tilemap ws_map = eco::Tilemap::CreateStructureMap(eco::StructureId::ElenaWorkshop);
+    CHECK(ws_map.Rows() == 18 && ws_map.Cols() == 36);
+    CHECK(!ws_map.FindTiles(eco::TileId::ExitPortal).empty());
+
+    // Verify Blackboard, Fast Travel Table, and 16 Relic Pedestals sit on valid non-solid floor tiles
+    const eco::Vec2 bb_pos = eco::GetWorkshopBlackboardPos();
+    const eco::Vec2 ft_pos = eco::GetWorkshopFastTravelPos();
+    CHECK(ws_map.InBounds(ws_map.WorldToTile(bb_pos).row, ws_map.WorldToTile(bb_pos).col));
+    CHECK(ws_map.InBounds(ws_map.WorldToTile(ft_pos).row, ws_map.WorldToTile(ft_pos).col));
+    CHECK(!ws_map.IsSolid(ws_map.WorldToTile(bb_pos).row, ws_map.WorldToTile(bb_pos).col));
+    CHECK(!ws_map.IsSolid(ws_map.WorldToTile(ft_pos).row, ws_map.WorldToTile(ft_pos).col));
+    for (int i = 0; i < eco::kTotalCollectibles; ++i) {
+        const eco::Vec2 ped_pos = eco::GetWorkshopRelicPedestalPos(i);
+        const eco::TileCoord ptc = ws_map.WorldToTile(ped_pos);
+        CHECK(ws_map.InBounds(ptc.row, ptc.col));
+        CHECK(!ws_map.IsSolid(ptc.row, ptc.col));
+        if (i > 0) {
+            CHECK(ped_pos.x > eco::GetWorkshopRelicPedestalPos(i - 1).x);
+        }
+    }
+
+    // 2. Enter ElenaWorkshop from DawnTerraces portal & interact with all 3 stations
+    eco::WorldContext world;
+    world.instant_zone_transitions = true;
+    world.EnsureInitialized();
+    world.overworld.OnEnter(world.players, false, false);
+
+    CHECK(world.IsZoneVisited(eco::ZoneId::DawnTerraces));
+    CHECK(world.VisitedZonesCount() >= 1);
+
+    const eco::PortalLink* ws_portal = world.overworld.FindPortal(eco::StructureId::ElenaWorkshop);
+    CHECK(ws_portal != nullptr);
+    CHECK(ws_portal->source_zone == eco::ZoneId::DawnTerraces);
+
+    world.EnterStructure(eco::StructureId::ElenaWorkshop);
+    CHECK(world.current_mode == eco::GameMode::Structure);
+    CHECK(world.active_structure == eco::StructureId::ElenaWorkshop);
+    CHECK(world.ActiveLocation() == eco::LocationId::ElenaWorkshop);
+    CHECK(world.story.EventFired(eco::StoryEvent::EnteredWorkshop));
+
+    auto* p0 = world.players.GetPlayer(0);
+    CHECK(p0 != nullptr);
+
+    // 2a. Interact with Blackboard [E] -> opens overlay & fires WorkshopChalkboardRead
+    p0->pos = {bb_pos.x - p0->size.x * 0.5f, bb_pos.y - p0->size.y * 0.5f};
+    world.UpdateProximityPrompts();
+    CHECK(world.blackboard_prompt_visible);
+    {
+        eco::AllPlayersInput in{};
+        in.players[0].interact_pressed = true;
+        const auto res = world.StepWorld(in, eco::kFixedDt);
+        CHECK(res.mechanics_events.workshop_blackboard_opened);
+        CHECK(world.workshop_blackboard_open);
+        CHECK(!world.workshop_fast_travel_open);
+        CHECK(world.story.EventFired(eco::StoryEvent::WorkshopChalkboardRead));
+    }
+    // Close Blackboard with cancel_pressed
+    {
+        eco::AllPlayersInput in{};
+        in.players[0].cancel_pressed = true;
+        (void)world.StepWorld(in, eco::kFixedDt);
+        CHECK(!world.workshop_blackboard_open);
+    }
+
+    // 2b. Collect Dawn_BrassGnomon and inspect its pedestal [E] -> fires WorkshopRelicInspect
+    (void)world.collectibles.Collect(eco::CollectibleId::Dawn_BrassGnomon);
+    const eco::Vec2 ped0 = eco::GetWorkshopRelicPedestalPos(eco::CollectibleId::Dawn_BrassGnomon);
+    p0->pos = {ped0.x - p0->size.x * 0.5f, ped0.y - p0->size.y * 0.5f};
+    world.UpdateProximityPrompts();
+    CHECK(world.nearest_pedestal_relic_id == static_cast<int>(eco::CollectibleId::Dawn_BrassGnomon));
+    {
+        eco::AllPlayersInput in{};
+        in.players[0].interact_pressed = true;
+        const auto res = world.StepWorld(in, eco::kFixedDt);
+        CHECK(res.mechanics_events.workshop_relic_inspected);
+        CHECK(world.workshop_inspected_relic_id == static_cast<int>(eco::CollectibleId::Dawn_BrassGnomon));
+        CHECK(world.story.EventFired(eco::StoryEvent::WorkshopRelicInspect));
+    }
+
+    // 2c. Interact with Geodesic Fast Travel Table [E] -> navigate & fast-travel to visited zone
+    world.visited_zones[static_cast<std::size_t>(eco::ZoneId::WindPlateau)] = true;
+    CHECK(world.CanFastTravelTo(eco::ZoneId::WindPlateau));
+    p0->pos = {ft_pos.x - p0->size.x * 0.5f, ft_pos.y - p0->size.y * 0.5f};
+    world.UpdateProximityPrompts();
+    CHECK(world.fast_travel_prompt_visible);
+    {
+        eco::AllPlayersInput in{};
+        in.players[0].interact_pressed = true;
+        const auto res = world.StepWorld(in, eco::kFixedDt);
+        CHECK(res.mechanics_events.workshop_fast_travel_opened);
+        CHECK(world.workshop_fast_travel_open);
+    }
+    CHECK(world.ExecuteWorkshopFastTravel(eco::ZoneId::WindPlateau));
+    CHECK(!world.workshop_fast_travel_open);
+    CHECK(world.current_mode == eco::GameMode::Overworld);
+    CHECK(world.current_zone == eco::ZoneId::WindPlateau);
+    CHECK(world.story.EventFired(eco::StoryEvent::WorkshopFastTravelUsed));
+
+    // 3. Audit all empirical ObservationNodes across all 6 zones & 3 structures for every MachineType
+    for (int m = 0; m < static_cast<int>(eco::MachineType::Count); ++m) {
+        const auto mtype = static_cast<eco::MachineType>(m);
+        const auto nodes = world.GetEmpiricalNodesForMachine(mtype);
+        CHECK(nodes.size() >= 2);
+        for (const auto& n : nodes) {
+            CHECK(n.title != nullptr && std::string_view(n.title).size() > 0);
+            CHECK(n.reading_text != nullptr && std::string_view(n.reading_text).size() > 0);
+            CHECK(n.hypothesis_hint != nullptr && std::string_view(n.hypothesis_hint).size() > 0);
+            CHECK(IsPureAsciiPrintable(n.title));
+            CHECK(IsPureAsciiPrintable(n.reading_text));
+            CHECK(IsPureAsciiPrintable(n.hypothesis_hint));
+            CHECK(!ContainsForbiddenLegacyToken(n.title));
+            CHECK(!ContainsForbiddenLegacyToken(n.reading_text));
+        }
+        const char* raw_sum = eco::WorldContext::MachineEmpiricalRawDataSummary(mtype);
+        const char* der_hint = eco::WorldContext::MachineEmpiricalDerivationHint(mtype);
+        CHECK(raw_sum != nullptr && std::string_view(raw_sum).size() > 0);
+        CHECK(der_hint != nullptr && std::string_view(der_hint).size() > 0);
+        CHECK(IsPureAsciiPrintable(raw_sum));
+        CHECK(IsPureAsciiPrintable(der_hint));
+    }
+
+    // 4. Pure Physics Mastery (6/6 monuments calibrated in hard_physics_mode) + Save/Load + EndingText
+    world.hard_physics_mode = true;
+    CHECK(world.HardModeMonumentsCount() == 0);
+    CHECK(!world.IsPurePhysicsMasteryEarned());
+
+    for (int m = 0; m < static_cast<int>(eco::MachineType::Count); ++m) {
+        const auto mtype = static_cast<eco::MachineType>(m);
+        auto& mach = world.GetMachine(mtype);
+        mach.unlocked = true;
+        world.OpenCalibrationModalFor(mtype);
+        world.calibration_modal.SetParameter(mach.target_param, mach);
+        world.calibration_modal.SetStabilizer(mach.clean_stabilizer_target, mach);
+        CHECK(world.ExecuteModalConfirmClean());
+        CHECK(mach.state == eco::MachineState::CleanActive);
+        CHECK(mach.calibrated_in_hard_mode);
+    }
+
+    CHECK(world.HardModeMonumentsCount() == 6);
+    CHECK(world.IsPurePhysicsMasteryEarned());
+    CHECK(world.pure_physics_mastery_earned);
+    CHECK(world.story.EventFired(eco::StoryEvent::PurePhysicsMasteryUnlocked));
+
+    const auto pure_ending = eco::EndingText(true, 16, 16, true);
+    const auto std_ending = eco::EndingText(true, 16, 16, false);
+    CHECK(pure_ending.size() > std_ending.size());
+    for (const auto& line : pure_ending) {
+        CHECK(IsPureAsciiPrintable(line));
+    }
+
+    world.EnterStructure(eco::StructureId::ElenaWorkshop);
+    CHECK(eco::SaveWorldToFile(world, test_save_path, "2026-11-28 22:10"));
+    const eco::SaveSummary sum = eco::ReadSaveSummary(test_save_path);
+    CHECK(sum.exists);
+    CHECK(sum.mode == eco::GameMode::Structure);
+    CHECK(sum.structure == eco::StructureId::ElenaWorkshop);
+    CHECK(sum.hard_physics_mode);
+    CHECK(sum.pure_physics_mastery);
+    CHECK(sum.hard_mode_monuments == 6);
+
+    eco::WorldContext loaded;
+    CHECK(eco::LoadWorldFromFile(loaded, test_save_path));
+    CHECK(loaded.current_mode == eco::GameMode::Structure);
+    CHECK(loaded.active_structure == eco::StructureId::ElenaWorkshop);
+    CHECK(loaded.hard_physics_mode);
+    CHECK(loaded.IsPurePhysicsMasteryEarned());
+    CHECK(loaded.HardModeMonumentsCount() == 6);
+    CHECK(loaded.IsZoneVisited(eco::ZoneId::WindPlateau));
+    (void)eco::DeleteSaveFile(test_save_path);
+
+    // 5. Continuous Specular Reflection Law (theta_i == theta_r) & 8-angle mirror support
+    float theta_deg = -1.0f;
+    // Incident beam East (1, 0) hitting mirror with normal at 135 deg (-cos45, +sin45) -> reflects South (0, 1) with theta_i = 45 deg
+    const eco::Vec2 refl_south = eco::ComputeSpecularReflection({1.0f, 0.0f}, 135.0f, &theta_deg);
+    CHECK_NEAR(refl_south.x, 0.0f, 1e-4f);
+    CHECK_NEAR(refl_south.y, 1.0f, 1e-4f);
+    CHECK_NEAR(theta_deg, 45.0f, 1e-3f);
+
+    // Incident beam East (1, 0) hitting mirror with normal at 157.5 deg -> reflects diagonally SW (135 deg) with theta_i = 22.5 deg
+    float theta_diag = -1.0f;
+    const eco::Vec2 refl_sw = eco::ComputeSpecularReflection({1.0f, 0.0f}, 157.5f, &theta_diag);
+    CHECK_NEAR(refl_sw.x, std::cos(eco::deg2rad(135.0f)), 1e-3f);
+    CHECK_NEAR(refl_sw.y, std::sin(eco::deg2rad(135.0f)), 1e-3f);
+    CHECK_NEAR(theta_diag, 22.5f, 1e-2f);
+
+    // Incident beam East (1, 0) hitting mirror with normal at 112.5 deg -> reflects diagonally SE (45 deg) with theta_i = 67.5 deg
+    float theta_se = -1.0f;
+    const eco::Vec2 refl_se = eco::ComputeSpecularReflection({1.0f, 0.0f}, 112.5f, &theta_se);
+    CHECK_NEAR(refl_se.x, std::cos(eco::deg2rad(45.0f)), 1e-3f);
+    CHECK_NEAR(refl_se.y, std::sin(eco::deg2rad(45.0f)), 1e-3f);
+    CHECK_NEAR(theta_se, 67.5f, 1e-2f);
+}
+
 } // namespace
 
 int main() {
@@ -2485,6 +2694,7 @@ int main() {
     TestZeroAllocActivePlayers();
     TestVariableJumpHeightAndInertia();
     TestHardPhysicsModeCoreAndSave();
+    TestElenaWorkshopFastTravelPurePhysicsAndSpecularOptics();
 
     if (g_failures != 0) {
         std::cerr << g_failures << " test check(s) failed.\n";

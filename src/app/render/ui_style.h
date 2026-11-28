@@ -105,4 +105,17 @@ void DrawActionPromptBadge(
     int y,
     Color accent);
 
+// Coccarda / Sigillo ottagonale "Maestro della Fisica Pura" in ottone, ambra solare e giada.
+void DrawPurePhysicsBadge(
+    Vector2 center,
+    float radius,
+    bool mastery_earned,
+    float sim_time);
+inline void DrawPurePhysicsBadge(
+    Vector2 center,
+    bool mastery_earned,
+    float sim_time) {
+    DrawPurePhysicsBadge(center, 11.0f, mastery_earned, sim_time);
+}
+
 } // namespace eco::app

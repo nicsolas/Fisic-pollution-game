@@ -39,6 +39,13 @@ void StructureState::OnEnter() {
 void StructureState::OnExit() {}
 
 void StructureState::Update(float dt) {
+    if (ctx_.world.current_mode == eco::GameMode::Overworld) {
+        // Viaggio Rapido eseguito tramite click mouse sul Tavolo Geodetico nel frame precedente
+        ctx_.world.returning_from_structure = false;
+        ctx_.state_manager.RequestTransition(std::make_unique<OverworldState>(ctx_));
+        return;
+    }
+
     for (int id = 0; id < eco::kMaxPlayers; ++id) {
         const eco::PlayerInput& in = ctx_.input.Get(id);
         last_input_axes_[static_cast<std::size_t>(id)] = in.MoveAxis();
@@ -46,8 +53,13 @@ void StructureState::Update(float dt) {
 
     const eco::WorldStepResult step = ctx_.world.StepWorld(ctx_.input, dt);
 
-    if (step.exit_to_overworld_requested || ctx_.input.toggle_state_pressed) {
-        ctx_.world.returning_from_structure = true;
+    if (step.exit_to_overworld_requested ||
+        ctx_.world.current_mode == eco::GameMode::Overworld ||
+        ctx_.input.toggle_state_pressed) {
+        const bool fast_traveled =
+            step.mechanics_events.workshop_fast_travel_executed ||
+            (ctx_.world.current_mode == eco::GameMode::Overworld);
+        ctx_.world.returning_from_structure = !fast_traveled;
         ctx_.state_manager.RequestTransition(std::make_unique<OverworldState>(ctx_));
     }
 }

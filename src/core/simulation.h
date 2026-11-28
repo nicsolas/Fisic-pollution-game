@@ -58,10 +58,20 @@ struct MemoryMetrics {
 struct SolarMirror {
     int id = 0;
     Vec2 pos{0.0f, 0.0f};
-    int dir_index = 0; // 0=Est, 1=Sud, 2=Ovest, 3=Nord
+    int dir_index = 0; // 0=Est, 1=Sud, 2=Ovest, 3=Nord (oppure 0..7 se fine_45_mode)
     bool rotatable = true;
     float interact_radius = 64.0f;
+    float normal_angle_deg = 0.0f;     // Normale fisica dello specchio per theta_i = theta_r
+    float incidence_angle_deg = 0.0f;  // Angolo d'incidenza live calcolato dall'ultimo raggio
+    float reflection_angle_deg = 0.0f; // Angolo di riflessione live (theta_r == theta_i)
+    bool fine_45_mode = false;         // Supporto a 8 orientamenti (step 45 deg, inclusi raggi diagonali)
 };
+
+// Legge della riflessione speculare: r = d - 2*(d . n)*n, restituisce anche theta_i = theta_r in gradi
+[[nodiscard]] Vec2 ComputeSpecularReflection(
+    Vec2 incident_dir,
+    float mirror_normal_deg,
+    float* out_theta_deg = nullptr) noexcept;
 
 struct SolarBeamSegment {
     Vec2 start{0.0f, 0.0f};
@@ -292,6 +302,10 @@ struct MechanicEventFlags {
     bool trial_pulse_triggered = false;
     bool calibration_confirmed = false;
     CalibrationApproach confirmed_approach = CalibrationApproach::None;
+    bool workshop_blackboard_opened = false;
+    bool workshop_fast_travel_opened = false;
+    bool workshop_relic_inspected = false;
+    bool workshop_fast_travel_executed = false;
 };
 
 struct ZoneMechanicState {
@@ -535,6 +549,19 @@ struct WorldContext {
     bool returning_from_structure = false;
     bool loaded_from_save = false;
 
+    // Stato del Rifugio / Laboratorio di Elena, Viaggio Rapido e Maestria Fisica Pura
+    std::array<bool, static_cast<std::size_t>(ZoneId::Count)> visited_zones{{
+        true, false, false, false, false, false
+    }};
+    bool workshop_blackboard_open = false;
+    bool workshop_fast_travel_open = false;
+    int workshop_selected_zone_index = 0;
+    int workshop_inspected_relic_id = -1;
+    bool blackboard_prompt_visible = false;
+    bool fast_travel_prompt_visible = false;
+    int nearest_pedestal_relic_id = -1;
+    bool pure_physics_mastery_earned = false;
+
     void Reset();
     void EnsureInitialized();
 
@@ -632,6 +659,16 @@ struct WorldContext {
     [[nodiscard]] bool IsInterludeActive() const noexcept { return interlude.active; }
     void TriggerZoneBanner(ZoneId zone) noexcept;
     void TriggerStructureBanner(StructureId id) noexcept;
+
+    [[nodiscard]] bool IsZoneVisited(ZoneId zone) const noexcept;
+    [[nodiscard]] int VisitedZonesCount() const noexcept;
+    [[nodiscard]] bool CanFastTravelTo(ZoneId zone) const noexcept;
+    bool ExecuteWorkshopFastTravel(ZoneId target_zone);
+    [[nodiscard]] std::vector<ObservationNode> GetEmpiricalNodesForMachine(MachineType type) const;
+    [[nodiscard]] static const char* MachineEmpiricalRawDataSummary(MachineType type) noexcept;
+    [[nodiscard]] static const char* MachineEmpiricalDerivationHint(MachineType type) noexcept;
+    [[nodiscard]] int HardModeMonumentsCount() const noexcept;
+    [[nodiscard]] bool IsPurePhysicsMasteryEarned() const noexcept;
 
     [[nodiscard]] StorySnapshot BuildStorySnapshot() const noexcept;
 

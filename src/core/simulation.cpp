@@ -91,7 +91,12 @@ namespace {
     return static_cast<std::size_t>(idx);
 }
 
-[[nodiscard]] Vec2 DirectionFromIndex(int dir_index) noexcept {
+[[nodiscard]] Vec2 DirectionFromIndex(int dir_index, bool fine_45_mode = false) noexcept {
+    if (fine_45_mode) {
+        const int idx8 = ((dir_index % 8) + 8) % 8;
+        const float angle_rad = deg2rad(static_cast<float>(idx8) * 45.0f);
+        return Vec2{std::cos(angle_rad), std::sin(angle_rad)}.Normalized();
+    }
     switch ((dir_index % 4 + 4) % 4) {
         case 0:
             return {1.0f, 0.0f};  // Est
@@ -105,6 +110,34 @@ namespace {
             return {1.0f, 0.0f};
     }
 }
+
+} // namespace
+
+Vec2 ComputeSpecularReflection(
+    Vec2 incident_dir,
+    float mirror_normal_deg,
+    float* out_theta_deg) noexcept {
+    const Vec2 d = incident_dir.Normalized();
+    if (d.LengthSquared() <= kEpsilon || !std::isfinite(mirror_normal_deg)) {
+        if (out_theta_deg != nullptr) {
+            *out_theta_deg = 0.0f;
+        }
+        return {1.0f, 0.0f};
+    }
+    const float rad = deg2rad(mirror_normal_deg);
+    Vec2 n{std::cos(rad), std::sin(rad)};
+    if (d.Dot(n) > 0.0f) {
+        n = n * -1.0f;
+    }
+    const float cos_theta = Clamp(-d.Dot(n), 0.0f, 1.0f);
+    if (out_theta_deg != nullptr) {
+        *out_theta_deg = rad2deg(std::acos(cos_theta));
+    }
+    const Vec2 reflected = d - n * (2.0f * d.Dot(n));
+    return reflected.Normalized();
+}
+
+namespace {
 
 [[nodiscard]] float PointToSegmentDistSq(Vec2 p, Vec2 a, Vec2 b) noexcept {
     const Vec2 ab = b - a;
@@ -251,19 +284,19 @@ void ZoneMechanicState::ResetDefaults() {
     laminar_ford_open = false;
 
     observation_nodes = {
-        // Terrazze dell'Alba (3 stazioni)
+        // 1. Terrazze dell'Alba (3 stazioni)
         ObservationNode{
             0, LocationId::Overworld, ZoneId::DawnTerraces, {11, 17}, ZoneTileCenter(11, 17),
             68.0f, false, false, false,
             "Meridiana Madre di Travertino",
-            "L'ombra dello gnomone eguaglia esattamente la sua altezza (h = L): i raggi incidono a meta' quadrante.",
-            "Ipotesi Armonica: per massimizzare cos(theta - theta_sole) orienta lo specchio a meta' arco con stabilizzatore ~0.70."
+            "Lo stilo gnomonico verticale alto H = 1.20 m proietta sul travertino un'ombra orizzontale S = 1.20 m (rapporto H / S = 1.00).",
+            "Legge di Lambert: ricava l'elevazione solare da tan(theta_sole) = H / S con stabilizzatore armonico ~0.70."
         },
         ObservationNode{
             1, LocationId::Overworld, ZoneId::DawnTerraces, {7, 13}, ZoneTileCenter(7, 13),
             68.0f, false, false, false,
             "Condotto d'Ottone Ossidato",
-            "Le giunzioni mostrano vetrificazione sopra i 48..68 gradi quando lo smorzatore termico scende sotto 0.40.",
+            "I giunti termici entrano in sovraccarico supercritico tra +3 e +23 gradi oltre la bisettrice solare quando lo smorzatore scende sotto 0.40.",
             "Ipotesi Critica: un fascio concentrato a smorzatore aperto sprigiona +32 energia e apre la Cresta Arsa a Nord."
         },
         ObservationNode{
@@ -273,7 +306,7 @@ void ZoneMechanicState::ResetDefaults() {
             "I rovi di pece serrano la scorciatoia sud-est quando l'aria e' carica di fumo; cedono solo alla luce pura o al Seme Vivo.",
             "Guarire la zona o innestare il Seme d'Ulivo Bianco sblocca il sentiero fiorito e richiama le rondini."
         },
-        // Quartiere dei Canali (3 stazioni)
+        // 2. Quartiere dei Canali (3 stazioni)
         ObservationNode{
             3, LocationId::Overworld, ZoneId::CanalQuarter, {10, 17}, ZoneTileCenter(10, 17),
             68.0f, false, false, false,
@@ -285,8 +318,8 @@ void ZoneMechanicState::ResetDefaults() {
             4, LocationId::Overworld, ZoneId::CanalQuarter, {7, 10}, ZoneTileCenter(7, 10),
             68.0f, false, false, false,
             "Chiusa Incrostata dell'Acquedotto",
-            "Il pozzo piezometrico cala per dieci metri verticali verso le Cisterne Ipogee prima di investire la Turbina.",
-            "Legge di Stevino (P = rho*g*h): scendi dal portale a Ovest per verificare sulle colonne la pressione nominale."
+            "Acqua dolce rho = 1000 kg/m^3 con g = 9.81 m/s^2; il manometro di bronzo della girante richiede una pressione nominale P_0 = 98.1 kPa (98100 Pa).",
+            "Legge di Stevino (P = rho * g * h): calcola il battente idrostatico h in metri dalle grandezze rilevate (stab ~0.70)."
         },
         ObservationNode{
             5, LocationId::Overworld, ZoneId::CanalQuarter, {14, 27}, ZoneTileCenter(14, 27),
@@ -294,6 +327,66 @@ void ZoneMechanicState::ResetDefaults() {
             "Conca dei Rami Secchi",
             "Sulle sponde orientali l'acqua stagnante soffoca carpe e libellule; Clara osserva ogni variazione dal Ponte degli Archi.",
             "Dopo aver calibrato Terrazze e Cisterne, torna da Clara per il bilancio delle scelte compiute."
+        },
+        // 3. Altopiano dei Venti (2 stazioni)
+        ObservationNode{
+            6, LocationId::Overworld, ZoneId::WindPlateau, {12, 10}, ZoneTileCenter(12, 10),
+            68.0f, false, false, false,
+            "Anemometro a Colonna di Basalto",
+            "Le raffiche periodiche battono la cresta ogni 6.0 s; la clessidra a mercurio della Torre scandisce 10 oscillazioni madri in 28.40 s.",
+            "Isocronismo di Galileo (T = 2*pi * sqrt(L / g)): rileva il periodo unitario T_0 prima di salire nella Torre del Pendolo."
+        },
+        ObservationNode{
+            7, LocationId::Overworld, ZoneId::WindPlateau, {7, 16}, ZoneTileCenter(7, 16),
+            68.0f, false, false, false,
+            "Mire di Sincronia delle Chiuse",
+            "Accelerazione di gravita' locale g = 9.81 m/s^2; ogni oscillazione completa della Campana Madre dura T_0 = 2.840 s.",
+            "Isola la lunghezza L = g * (T_0 / (2*pi))^2 per accordare il Pendolo Isochronos con stabilizzatore ~0.70."
+        },
+        // 4. Giardini Sospesi (2 stazioni)
+        ObservationNode{
+            8, LocationId::Overworld, ZoneId::HangingGardens, {12, 15}, ZoneTileCenter(12, 15),
+            68.0f, false, false, false,
+            "Diapason Campione della Vasca di Giada",
+            "Il diapason di riferimento a f_rif = 114.0 Hz produce un battimento acustico lento di Delta_f = +6.0 Hz rispetto alla cavita' fondamentale della giada (Q = 3.0).",
+            "Legge di risonanza: somma f_0 = f_rif + Delta_f per azzerare i battimenti e far precipitare le polveri (stab ~0.70)."
+        },
+        ObservationNode{
+            9, LocationId::Overworld, ZoneId::HangingGardens, {10, 25}, ZoneTileCenter(10, 25),
+            68.0f, false, false, false,
+            "Camera d'Onda Orientale",
+            "La terza sub-armonica del coro superiore (360.0 Hz / 3) coincide con la fondamentale; l'overdrive acustico s'innesca tra +10% e +35% oltre f_0.",
+            "Ipotesi Critica: spingere la frequenza tra +10% e +35% sopra f_0 con smorzatore <0.40 massimizza l'energia acustica."
+        },
+        // 5. Caldera delle Fumarole (2 stazioni)
+        ObservationNode{
+            10, LocationId::Overworld, ZoneId::FumaroleCaldera, {16, 18}, ZoneTileCenter(16, 18),
+            68.0f, false, false, false,
+            "Pozzo Condensatore delle Cisterne",
+            "L'acqua profonda fornisce al condensatore una sorgente fredda costante a T_C = 300.0 K (27 gradi Celsius).",
+            "Ciclo di Carnot (eta_C = 1 - T_C / T_H): annota T_C = 300.0 K prima di entrare nella Camera Geotermica."
+        },
+        ObservationNode{
+            11, LocationId::Overworld, ZoneId::FumaroleCaldera, {7, 16}, ZoneTileCenter(7, 16),
+            68.0f, false, false, false,
+            "Collettore di Faglia in Basalto",
+            "Le incisioni dei termodinamici richiedono un rendimento ideale di Carnot pari a eta_C = 50.0% (0.50) per alimentare la valle senza fumo.",
+            "Dalla formula eta_C = 1 - T_C / T_H ricava la temperatura calda T_H = T_C / (1 - eta_C) in Kelvin (stab ~0.70)."
+        },
+        // 6. Santuario dell'Armonia (2 stazioni)
+        ObservationNode{
+            12, LocationId::Overworld, ZoneId::HarmonySanctuary, {13, 11}, ZoneTileCenter(13, 11),
+            68.0f, false, false, false,
+            "Goniometro dei Cinque Sigilli",
+            "Il mosaico circolare completo misura 360.0 gradi ed e' ripartito in N = 5 archi elementali identici (luce, acqua, tempo, suono, calore).",
+            "Interferenza costruttiva (I = 1): calcola l'angolo fondamentale di fase phi_0 = 360.0 / N gradi (stab ~0.70)."
+        },
+        ObservationNode{
+            13, LocationId::Overworld, ZoneId::HarmonySanctuary, {10, 18}, ZoneTileCenter(10, 18),
+            68.0f, false, false, false,
+            "Anello Armillare di Quadratura",
+            "Un'apertura forzata fra 1/4 e 1/3 di angolo giro (90..120 gradi) con smorzatore <0.40 genera sovraccarico luminoso nei bracieri.",
+            "Confronta la sintesi armonica a 1/5 di angolo giro con la quadratura forzata sull'Astrolabio Centrale."
         }
     };
 
@@ -454,10 +547,23 @@ void ZoneMechanicState::RecomputeSolarBeams(const Tilemap& dawn_map) noexcept {
         if (!hit_mirror || hit_mirror_idx < 0) {
             break;
         }
-        const SolarMirror& m = solar_mirrors[static_cast<std::size_t>(hit_mirror_idx)];
+        SolarMirror& m = solar_mirrors[static_cast<std::size_t>(hit_mirror_idx)];
         last_mirror_id = m.id;
         origin = m.pos;
-        dir = DirectionFromIndex(m.dir_index);
+        const Vec2 in_dir = dir.Normalized();
+        const Vec2 out_dir = DirectionFromIndex(m.dir_index, m.fine_45_mode);
+        Vec2 bisector = out_dir - in_dir;
+        if (bisector.LengthSquared() <= kEpsilon) {
+            bisector = {-in_dir.y, in_dir.x};
+        } else {
+            bisector = bisector.Normalized();
+        }
+        m.normal_angle_deg = rad2deg(std::atan2(bisector.y, bisector.x));
+        float theta_deg = 0.0f;
+        (void)ComputeSpecularReflection(in_dir, m.normal_angle_deg, &theta_deg);
+        m.incidence_angle_deg = theta_deg;
+        m.reflection_angle_deg = theta_deg;
+        dir = out_dir;
     }
 
     // Se almeno una piastra e' illuminata e tutte hanno charge >= 1.0 (o almeno tutte le piastre sono state caricate)
@@ -570,6 +676,8 @@ ZoneId OverworldSim::PortalZone(StructureId id) noexcept {
             return ZoneId::WindPlateau;
         case StructureId::GeothermalChamber:
             return ZoneId::FumaroleCaldera;
+        case StructureId::ElenaWorkshop:
+            return ZoneId::DawnTerraces;
         case StructureId::Count:
             break;
     }
@@ -619,6 +727,19 @@ void OverworldSim::InitializeDefault() {
         link.exit_spawn = {
             ZoneTileCenter(7, 17).x - kPlayerWidth * 0.5f,
             ZoneTileCenter(7, 17).y - kPlayerHeight * 0.5f
+        };
+        portals.push_back(link);
+    }
+    {
+        PortalLink link{};
+        link.target_structure = StructureId::ElenaWorkshop;
+        link.source_zone = ZoneId::DawnTerraces;
+        link.tile_min = {18, 6};
+        link.tile_max = {18, 7};
+        link.world_center = {7.0f * kTileSize, 18.5f * kTileSize};
+        link.exit_spawn = {
+            ZoneTileCenter(19, 7).x - kPlayerWidth * 0.5f,
+            ZoneTileCenter(19, 7).y - kPlayerHeight * 0.5f
         };
         portals.push_back(link);
     }
@@ -1247,6 +1368,15 @@ void WorldContext::Reset() {
     current_mode = GameMode::Overworld;
     active_structure = StructureId::HypogeanCisterns;
     returning_from_structure = false;
+    visited_zones = {true, false, false, false, false, false};
+    workshop_blackboard_open = false;
+    workshop_fast_travel_open = false;
+    workshop_selected_zone_index = 0;
+    workshop_inspected_relic_id = -1;
+    blackboard_prompt_visible = false;
+    fast_travel_prompt_visible = false;
+    nearest_pedestal_relic_id = -1;
+    pure_physics_mastery_earned = false;
     RefreshSystemicWorldState();
 }
 
@@ -1265,8 +1395,8 @@ MemoryMetrics WorldContext::GetMemoryMetrics() const noexcept {
         static_cast<std::size_t>(ZoneId::Count) *
         static_cast<std::size_t>(Tilemap::kZoneRows) *
         static_cast<std::size_t>(Tilemap::kZoneCols);
-    constexpr std::size_t kAllThreeStructuresBytes = (20 * 40) + (22 * 38) + (20 * 42);
-    const std::size_t unoptimized_total = kFullSixZonesBytes + kAllThreeStructuresBytes;
+    constexpr std::size_t kAllStructuresBytes = (20 * 40) + (22 * 38) + (20 * 42) + (18 * 36);
+    const std::size_t unoptimized_total = kFullSixZonesBytes + kAllStructuresBytes;
     m.saved_unloaded_bytes =
         (unoptimized_total > m.total_resident_map_bytes)
             ? (unoptimized_total - m.total_resident_map_bytes)
@@ -1689,6 +1819,9 @@ void WorldContext::TriggerStructureBanner(StructureId id) noexcept {
 void WorldContext::EnterStructure(StructureId id) {
     EnsureInitialized();
     interlude.active = false;
+    workshop_blackboard_open = false;
+    workshop_fast_travel_open = false;
+    workshop_inspected_relic_id = -1;
     active_structure = id;
     current_mode = GameMode::Structure;
     returning_from_structure = false;
@@ -1705,6 +1838,9 @@ void WorldContext::EnterStructure(StructureId id) {
 void WorldContext::ExitToOverworld() {
     EnsureInitialized();
     interlude.active = false;
+    workshop_blackboard_open = false;
+    workshop_fast_travel_open = false;
+    workshop_inspected_relic_id = -1;
     const StructureId from_id = active_structure;
     current_mode = GameMode::Overworld;
     returning_from_structure = true;
@@ -1712,6 +1848,10 @@ void WorldContext::ExitToOverworld() {
     structure.UnloadMemory();
     overworld.OnEnter(players, true, ecosystem.architect_recruited, from_id);
     current_zone = overworld.active_zone;
+    if (static_cast<int>(current_zone) >= 0 &&
+        static_cast<int>(current_zone) < static_cast<int>(ZoneId::Count)) {
+        visited_zones[static_cast<std::size_t>(current_zone)] = true;
+    }
     RefreshSystemicWorldState();
     if (current_zone == ZoneId::DawnTerraces) {
         zone_mechanics.RecomputeSolarBeams(overworld.tilemap);
@@ -1724,6 +1864,9 @@ void WorldContext::ExitToOverworld() {
 void WorldContext::TeleportToZone(ZoneId zone) {
     EnsureInitialized();
     interlude.active = false;
+    workshop_blackboard_open = false;
+    workshop_fast_travel_open = false;
+    workshop_inspected_relic_id = -1;
     current_mode = GameMode::Overworld;
     returning_from_structure = false;
     structure.UnloadMemory();
@@ -1737,6 +1880,10 @@ void WorldContext::TeleportToZone(ZoneId zone) {
     }
     overworld.camera_target = players.AverageActivePosition();
     current_zone = zone;
+    if (static_cast<int>(zone) >= 0 &&
+        static_cast<int>(zone) < static_cast<int>(ZoneId::Count)) {
+        visited_zones[static_cast<std::size_t>(zone)] = true;
+    }
     RefreshSystemicWorldState();
     if (current_zone == ZoneId::DawnTerraces) {
         zone_mechanics.RecomputeSolarBeams(overworld.tilemap);
@@ -1794,6 +1941,10 @@ void WorldContext::CommitZoneSwap() {
     }
     overworld.camera_target = players.AverageActivePosition();
     current_zone = interlude.to_zone;
+    if (static_cast<int>(current_zone) >= 0 &&
+        static_cast<int>(current_zone) < static_cast<int>(ZoneId::Count)) {
+        visited_zones[static_cast<std::size_t>(current_zone)] = true;
+    }
     RefreshSystemicWorldState();
     if (current_zone == ZoneId::DawnTerraces) {
         zone_mechanics.RecomputeSolarBeams(overworld.tilemap);
@@ -1856,7 +2007,141 @@ StorySnapshot WorldContext::BuildStorySnapshot() const noexcept {
     snap.has_hydraulic_diary = collectibles.IsCollected(CollectibleId::Waters_HydraulicDiary);
     snap.has_sluice_stele = collectibles.IsCollected(CollectibleId::Waters_SluiceStele);
     snap.has_farewell_prism = collectibles.IsCollected(CollectibleId::Harmony_FarewellPrism);
+    snap.entered_workshop =
+        (current_mode == GameMode::Structure && active_structure == StructureId::ElenaWorkshop) ||
+        story.EventFired(StoryEvent::EnteredWorkshop);
+    snap.hard_physics_mode = hard_physics_mode;
+    snap.pure_physics_mastery = IsPurePhysicsMasteryEarned();
+    snap.visited_zones_count = VisitedZonesCount();
     return snap;
+}
+
+bool WorldContext::IsZoneVisited(ZoneId zone) const noexcept {
+    const int idx = static_cast<int>(zone);
+    if (idx < 0 || idx >= static_cast<int>(ZoneId::Count)) {
+        return false;
+    }
+    return visited_zones[static_cast<std::size_t>(idx)];
+}
+
+int WorldContext::VisitedZonesCount() const noexcept {
+    int count = 0;
+    for (bool v : visited_zones) {
+        if (v) {
+            ++count;
+        }
+    }
+    return std::max(1, count);
+}
+
+bool WorldContext::CanFastTravelTo(ZoneId zone) const noexcept {
+    const int idx = static_cast<int>(zone);
+    if (idx < 0 || idx >= static_cast<int>(ZoneId::Count)) {
+        return false;
+    }
+    if (zone == ZoneId::DawnTerraces || visited_zones[static_cast<std::size_t>(idx)]) {
+        return true;
+    }
+    // Consenti viaggio rapido anche se il distretto precedente ha gia' completato il task principale
+    const ZoneId prev = static_cast<ZoneId>(idx - 1);
+    return IsZoneMainTaskCompleted(prev);
+}
+
+bool WorldContext::ExecuteWorkshopFastTravel(ZoneId target_zone) {
+    if (!CanFastTravelTo(target_zone)) {
+        return false;
+    }
+    workshop_blackboard_open = false;
+    workshop_fast_travel_open = false;
+    workshop_inspected_relic_id = -1;
+    TeleportToZone(target_zone);
+    story.Notify(StoryEvent::WorkshopFastTravelUsed, BuildStorySnapshot());
+    return true;
+}
+
+std::vector<ObservationNode> WorldContext::GetEmpiricalNodesForMachine(MachineType type) const {
+    std::vector<ObservationNode> out;
+    const ZoneId target_zone = MachineZone(type);
+    for (const auto& node : zone_mechanics.observation_nodes) {
+        if (node.zone == target_zone) {
+            out.push_back(node);
+        }
+    }
+    auto append_struct_nodes = [&](StructureId sid) {
+        const bool use_live =
+            (current_mode == GameMode::Structure &&
+             active_structure == sid &&
+             !structure.puzzle.observation_nodes.empty());
+        const auto& src_nodes =
+            use_live ? structure.puzzle.observation_nodes
+                     : structure.saved_puzzles[static_cast<std::size_t>(sid)].observation_nodes;
+        for (const auto& node : src_nodes) {
+            out.push_back(node);
+        }
+    };
+    if (type == MachineType::HydroTurbine) {
+        append_struct_nodes(StructureId::HypogeanCisterns);
+    } else if (type == MachineType::PendulumRegulator) {
+        append_struct_nodes(StructureId::PendulumTower);
+    } else if (type == MachineType::ThermalExchanger) {
+        append_struct_nodes(StructureId::GeothermalChamber);
+    }
+    return out;
+}
+
+const char* WorldContext::MachineEmpiricalRawDataSummary(MachineType type) noexcept {
+    switch (type) {
+        case MachineType::SolarArray:
+            return "Gnomone: H = 1.20 m, Ombra S = 1.20 m (tan(theta_sole) = H/S = 1.00)";
+        case MachineType::HydroTurbine:
+            return "Stevino: rho = 1000 kg/m^3, g = 9.81 m/s^2, P_0 = 98.1 kPa (98100 Pa)";
+        case MachineType::PendulumRegulator:
+            return "Galileo: 10 oscillazioni in 28.40 s -> T_0 = 2.840 s, g = 9.81 m/s^2";
+        case MachineType::HarmonicResonator:
+            return "Lorentz: diapason f_rif = 114.0 Hz, battimento Delta_f = +6.0 Hz, Q = 3.0";
+        case MachineType::ThermalExchanger:
+            return "Carnot: sorgente fredda T_C = 300.0 K, rendimento nominale eta_C = 50.0% (0.50)";
+        case MachineType::CentralAstrolabe:
+            return "Astrolabio: cerchio completo 360.0 deg diviso in N = 5 archi elementali";
+        case MachineType::Count:
+            break;
+    }
+    return "";
+}
+
+const char* WorldContext::MachineEmpiricalDerivationHint(MachineType type) noexcept {
+    switch (type) {
+        case MachineType::SolarArray:
+            return "Calcola theta = arctan(H / S) in gradi (Armonia stab ~0.70; Critico +3..+23 deg, stab <0.40)";
+        case MachineType::HydroTurbine:
+            return "Calcola h = P_0 / (rho * g) in metri (Armonia stab ~0.70; Critico 122.6..147.2 kPa, stab <0.40)";
+        case MachineType::PendulumRegulator:
+            return "Calcola L = g * (T_0 / (2*pi))^2 in metri (Armonia stab ~0.70; Critico T = 3.11..3.62 s)";
+        case MachineType::HarmonicResonator:
+            return "Calcola f_0 = f_rif + Delta_f in Hz (Armonia stab ~0.70; Critico +10%..+35% oltre f_0)";
+        case MachineType::ThermalExchanger:
+            return "Calcola T_H = T_C / (1 - eta_C) in Kelvin (Armonia stab ~0.70; Critico eta_C = 55.9%..62.5%)";
+        case MachineType::CentralAstrolabe:
+            return "Calcola phi_0 = 360.0 / N in gradi (Armonia stab ~0.70; Quadratura 90..120 deg)";
+        case MachineType::Count:
+            break;
+    }
+    return "";
+}
+
+int WorldContext::HardModeMonumentsCount() const noexcept {
+    int count = 0;
+    for (const auto& m : machines) {
+        if (m.state == MachineState::CleanActive && m.calibrated_in_hard_mode) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+bool WorldContext::IsPurePhysicsMasteryEarned() const noexcept {
+    return pure_physics_mastery_earned ||
+           (HardModeMonumentsCount() == static_cast<int>(MachineType::Count));
 }
 
 InquiryStage WorldContext::CurrentAreaInquiryStage() const noexcept {
@@ -2273,6 +2558,9 @@ bool WorldContext::ExecuteModalConfirmClean() noexcept {
     if (m.type == MachineType::CentralAstrolabe) {
         simulation_completed = true;
     }
+    if (HardModeMonumentsCount() == static_cast<int>(MachineType::Count)) {
+        pure_physics_mastery_earned = true;
+    }
     AdvanceInquiryStageForArea(m.location, m.zone, InquiryStage::Resolved);
     if (AllFiveMonumentsActivated()) {
         GetMachine(MachineType::CentralAstrolabe).unlocked = true;
@@ -2290,6 +2578,9 @@ bool WorldContext::ExecuteModalConfirmRisky() noexcept {
     Machine& m = ModalTargetMachine();
     if (!calibration_modal.ConfirmRisky(m, ecosystem)) {
         return false;
+    }
+    if (HardModeMonumentsCount() == static_cast<int>(MachineType::Count)) {
+        pure_physics_mastery_earned = true;
     }
     AdvanceInquiryStageForArea(m.location, m.zone, InquiryStage::Resolved);
     if (AllFiveMonumentsActivated()) {
@@ -2638,6 +2929,42 @@ void WorldContext::UpdateProximityPrompts() noexcept {
             }
         }
         structure.puzzle.aux_valve_prompt_visible = near_aux;
+
+        bool near_bb = false;
+        bool near_ft = false;
+        int best_relic = -1;
+        float best_relic_dist = 42.0f;
+        if (active_structure == StructureId::ElenaWorkshop) {
+            const Vec2 bb_pos = GetWorkshopBlackboardPos(kTileSize);
+            const Vec2 ft_pos = GetWorkshopFastTravelPos(kTileSize);
+            for (const Player* p : players.ActivePlayers()) {
+                if (p == nullptr) {
+                    continue;
+                }
+                const Vec2 pc = p->Center();
+                if (pc.DistanceTo(bb_pos) <= 68.0f) {
+                    near_bb = true;
+                }
+                if (pc.DistanceTo(ft_pos) <= 68.0f) {
+                    near_ft = true;
+                }
+                for (int r = 0; r < kTotalCollectibles; ++r) {
+                    const float d = pc.DistanceTo(GetWorkshopRelicPedestalPos(r, kTileSize));
+                    if (d <= best_relic_dist) {
+                        best_relic_dist = d;
+                        best_relic = r;
+                    }
+                }
+            }
+        }
+        blackboard_prompt_visible = near_bb;
+        fast_travel_prompt_visible = near_ft;
+        nearest_pedestal_relic_id = best_relic;
+    }
+    if (loc == LocationId::Overworld) {
+        blackboard_prompt_visible = false;
+        fast_travel_prompt_visible = false;
+        nearest_pedestal_relic_id = -1;
     }
 }
 
@@ -2673,6 +3000,7 @@ EmpiricalScanReading WorldContext::TriggerScan(int player_id) noexcept {
             }
         }
     } else {
+        bool any_struct_obs_scanned = false;
         for (auto& node : structure.puzzle.observation_nodes) {
             if (p->Center().DistanceTo(node.pos) <= scanner_range * 0.72f) {
                 node.scanned = true;
@@ -2680,8 +3008,12 @@ EmpiricalScanReading WorldContext::TriggerScan(int player_id) noexcept {
                     node.inspected = true;
                     ++observations_inspected_count;
                 }
+                any_struct_obs_scanned = true;
                 AdvanceInquiryStageForArea(loc, current_zone, InquiryStage::Hypothesize);
             }
+        }
+        if (any_struct_obs_scanned) {
+            structure.SyncActivePuzzleToSaved();
         }
     }
 
@@ -2805,7 +3137,8 @@ WorldStepResult WorldContext::StepWorld(const AllPlayersInput& input, float dt) 
                     for (auto& mirror : zone_mechanics.solar_mirrors) {
                         if (mirror.id == rem.target_id && mirror.rotatable) {
                             const bool was_open = zone_mechanics.solar_gate_open;
-                            mirror.dir_index = (mirror.dir_index + 1) % 4;
+                            const int mod_dirs = mirror.fine_45_mode ? 8 : 4;
+                            mirror.dir_index = (mirror.dir_index + 1) % mod_dirs;
                             zone_mechanics.RecomputeSolarBeams(overworld.tilemap);
                             out.mechanics_events.mirror_rotated = true;
                             if (!was_open && zone_mechanics.solar_gate_open) {
@@ -2896,6 +3229,52 @@ WorldStepResult WorldContext::StepWorld(const AllPlayersInput& input, float dt) 
             GetMachine(MachineType::CentralAstrolabe).unlocked = true;
         }
         RefreshSystemicWorldState();
+        UpdateProximityPrompts();
+        story.Observe(BuildStorySnapshot());
+        story.Tick(safe_dt);
+        return out;
+    }
+
+    // 3b. Workshop overlays (Blackboard & Geodesic Fast-Travel Console)
+    if (workshop_blackboard_open || workshop_fast_travel_open) {
+        for (const Player* p : players.ActivePlayers()) {
+            if (p == nullptr) {
+                continue;
+            }
+            const PlayerInput& in = input.Get(p->player_id);
+            if (in.cancel_pressed) {
+                workshop_blackboard_open = false;
+                workshop_fast_travel_open = false;
+                break;
+            }
+            if (workshop_fast_travel_open) {
+                if (in.hypothesis_delta != 0) {
+                    const int n = static_cast<int>(ZoneId::Count);
+                    workshop_selected_zone_index =
+                        ((workshop_selected_zone_index + in.hypothesis_delta) % n + n) % n;
+                } else if (std::isfinite(in.slider_delta) && std::fabs(in.slider_delta) >= 0.5f) {
+                    const int step = (in.slider_delta > 0.0f) ? 1 : -1;
+                    const int n = static_cast<int>(ZoneId::Count);
+                    workshop_selected_zone_index =
+                        ((workshop_selected_zone_index + step) % n + n) % n;
+                }
+                if (in.confirm_pressed) {
+                    const auto target_z = static_cast<ZoneId>(
+                        std::clamp(workshop_selected_zone_index, 0, static_cast<int>(ZoneId::Count) - 1));
+                    if (ExecuteWorkshopFastTravel(target_z)) {
+                        out.mechanics_events.workshop_fast_travel_executed = true;
+                        out.zone_changed = true;
+                        out.new_zone = current_zone;
+                        return out;
+                    }
+                }
+            }
+            if (in.interact_pressed) {
+                workshop_blackboard_open = false;
+                workshop_fast_travel_open = false;
+                break;
+            }
+        }
         UpdateProximityPrompts();
         story.Observe(BuildStorySnapshot());
         story.Tick(safe_dt);
@@ -3192,6 +3571,7 @@ WorldStepResult WorldContext::StepWorld(const AllPlayersInput& input, float dt) 
                         node.inspected = true;
                         ++observations_inspected_count;
                     }
+                    structure.SyncActivePuzzleToSaved();
                     AdvanceInquiryStageForArea(loc, current_zone, InquiryStage::Hypothesize);
                     out.mechanics_events.observation_inspected = true;
                     out.mechanics_events.observation_id = node.id;
@@ -3217,6 +3597,45 @@ WorldStepResult WorldContext::StepWorld(const AllPlayersInput& input, float dt) 
                     current_zone,
                     ActiveLocationName());
                 handled = true;
+            }
+            if (!handled && active_structure == StructureId::ElenaWorkshop) {
+                const Vec2 bb_pos = GetWorkshopBlackboardPos(kTileSize);
+                const Vec2 ft_pos = GetWorkshopFastTravelPos(kTileSize);
+                if (p_center.DistanceTo(bb_pos) <= 68.0f) {
+                    workshop_blackboard_open = !workshop_blackboard_open;
+                    workshop_fast_travel_open = false;
+                    if (workshop_blackboard_open) {
+                        out.mechanics_events.workshop_blackboard_opened = true;
+                        story.Notify(StoryEvent::WorkshopChalkboardRead, BuildStorySnapshot());
+                    }
+                    handled = true;
+                } else if (p_center.DistanceTo(ft_pos) <= 68.0f) {
+                    workshop_fast_travel_open = !workshop_fast_travel_open;
+                    workshop_blackboard_open = false;
+                    if (workshop_fast_travel_open) {
+                        out.mechanics_events.workshop_fast_travel_opened = true;
+                    }
+                    handled = true;
+                } else if (nearest_pedestal_relic_id >= 0 &&
+                           nearest_pedestal_relic_id < kTotalCollectibles) {
+                    workshop_inspected_relic_id = nearest_pedestal_relic_id;
+                    out.mechanics_events.workshop_relic_inspected = true;
+                    story.Notify(StoryEvent::WorkshopRelicInspect, BuildStorySnapshot());
+                    const auto cid = static_cast<CollectibleId>(nearest_pedestal_relic_id);
+                    const CollectibleMeta& meta = CollectibleMetadata(cid);
+                    if (collectibles.IsCollected(cid)) {
+                        const RelicGameplaySpec spec = GetRelicGameplaySpec(cid);
+                        const std::string msg =
+                            meta.code + " " + meta.title + " [" + spec.tool_name + "]: " + spec.effect_summary;
+                        story.PushAdHocLine("Elena Valli", msg, current_zone, ActiveLocationName());
+                    } else {
+                        const std::string msg =
+                            "Teca " + meta.code + " (" + meta.zone_name +
+                            "): reliquia non ancora recuperata nella Conca di Meridia.";
+                        story.PushAdHocLine("Elena Valli", msg, current_zone, ActiveLocationName());
+                    }
+                    handled = true;
+                }
             }
             if (!handled) {
                 if (const StructureSwitch* sw = structure.puzzle.FindNearestSwitch(p_center)) {
@@ -3270,7 +3689,8 @@ WorldStepResult WorldContext::StepWorld(const AllPlayersInput& input, float dt) 
                 for (auto& mirror : zone_mechanics.solar_mirrors) {
                     if (mirror.rotatable && p_center.DistanceTo(mirror.pos) <= mirror.interact_radius) {
                         const bool was_open = zone_mechanics.solar_gate_open;
-                        mirror.dir_index = (mirror.dir_index + 1) % 4;
+                        const int mod_dirs = mirror.fine_45_mode ? 8 : 4;
+                        mirror.dir_index = (mirror.dir_index + 1) % mod_dirs;
                         zone_mechanics.RecomputeSolarBeams(overworld.tilemap);
                         out.mechanics_events.mirror_rotated = true;
                         if (!was_open && zone_mechanics.solar_gate_open) {

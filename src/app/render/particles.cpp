@@ -1120,8 +1120,7 @@ void DrawWorldAtmosphericParticles(
                 }
                 break;
             }
-            case eco::StructureId::GeothermalChamber:
-            case eco::StructureId::Count: {
+            case eco::StructureId::GeothermalChamber: {
                 const int steam_count = static_cast<int>(40.0f * struct_scale);
                 for (int i = 0; i < steam_count; ++i) {
                     const float rx = HashFloat01(i, 761);
@@ -1138,6 +1137,59 @@ void DrawWorldAtmosphericParticles(
                                           ? pal::WorldColor(Color{245, 112, 48, 175}, Color{245, 198, 102, 165}, poll)
                                           : pal::WorldColor(Color{156, 128, 114, 72}, Color{198, 236, 240, 82}, poll);
                     DrawCircleV({wx, wy}, is_spark ? 2.1f : (3.6f + static_cast<float>(i % 3) * 1.2f), col);
+                }
+                break;
+            }
+            case eco::StructureId::ElenaWorkshop:
+            case eco::StructureId::Count: {
+                // 1. Pulviscolo dorato d'osservatorio sospeso nei fasci di luce della Loggia dell'Alba
+                const int dust_count = static_cast<int>(36.0f * struct_scale);
+                for (int i = 0; i < dust_count; ++i) {
+                    const float rx = HashFloat01(i, 773);
+                    const float ry = HashFloat01(i, 881);
+                    const float phase = HashFloat01(i, 929) * 6.28318f;
+                    const float wx = 72.0f + rx * std::max(200.0f, map_w - 144.0f) + std::sin(sim_time * 0.65f + phase) * 18.0f;
+                    const float wy = 72.0f + std::fmod(ry * std::max(200.0f, map_h - 144.0f) - sim_time * (5.0f + (i % 4) * 2.5f) + map_h * 10.0f,
+                                                       std::max(200.0f, map_h - 144.0f));
+                    if (!in_viewport(wx, wy)) {
+                        continue;
+                    }
+                    const float shimmer = 0.50f + 0.50f * std::sin(sim_time * 2.4f + phase);
+                    const Color mote = (i % 3 == 0)
+                                           ? pal::WithAlpha(pal::kWorkshopBrassInlay, static_cast<unsigned char>(160.0f * shimmer))
+                                           : pal::WithAlpha(pal::kFloraPollenGold, static_cast<unsigned char>(140.0f * shimmer));
+                    DrawCircleV({wx, wy}, 1.9f + shimmer * 1.1f, mote);
+                }
+                // 2. Micro-scintille armoniche sopra i piedistalli delle reliquie raccolte
+                for (int r = 0; r < eco::kTotalCollectibles; ++r) {
+                    const auto cid = static_cast<eco::CollectibleId>(r);
+                    if (!world.collectibles.IsCollected(cid)) {
+                        continue;
+                    }
+                    const eco::Vec2 ped = eco::GetWorkshopRelicPedestalPos(cid);
+                    if (!in_viewport(ped.x, ped.y)) {
+                        continue;
+                    }
+                    const Color ecol = pal::WorkshopEraColor(r / eco::kCollectiblesPerEra);
+                    for (int s = 0; s < 2; ++s) {
+                        const float life = std::fmod(sim_time * 0.7f + HashFloat01(r * 7 + s, 947), 1.0f);
+                        const float sx = ped.x + std::sin(sim_time * 2.3f + static_cast<float>(r + s * 3)) * 10.0f;
+                        const float sy = ped.y - 16.0f - life * 34.0f;
+                        DrawCircleV(
+                            {sx, sy},
+                            1.8f * (1.0f - life * 0.4f),
+                            pal::WithAlpha(ecol, static_cast<unsigned char>(195.0f * (1.0f - life))));
+                    }
+                }
+                // 3. Pulviscolo geodetico sul Tavolo dei Viaggi Rapidi
+                const eco::Vec2 ft = eco::GetWorkshopFastTravelPos();
+                if (in_viewport(ft.x, ft.y)) {
+                    for (int k = 0; k < 5; ++k) {
+                        const float ang = sim_time * 1.4f + static_cast<float>(k) * (6.28318f / 5.0f);
+                        const float gx = ft.x + std::cos(ang) * 22.0f;
+                        const float gy = ft.y - 18.0f + std::sin(ang) * 7.0f;
+                        DrawCircleV({gx, gy}, 2.0f, pal::WithAlpha(pal::kGeodesicGridCyan, 185));
+                    }
                 }
                 break;
             }

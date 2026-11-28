@@ -443,11 +443,37 @@ inline constexpr StructurePalette kPalGeothermalChamber{
     .liquid_healthy = {56, 168, 178, 185},
 };
 
+// 3. Rifugio di Elena — Loggia dell'Alba (travertino dorato caldo, legno di cedro/ulivo, ottone astronomico, vetrate sulla Conca)
+inline constexpr StructurePalette kPalElenaWorkshop{
+    .bg_sick = {34, 28, 24, 255},
+    .bg_healthy = {24, 38, 52, 255},
+    .arch_far_sick = {56, 46, 38, 255},
+    .arch_far_healthy = {58, 66, 76, 255},
+    .arch_near_sick = {82, 68, 54, 255},
+    .arch_near_healthy = {112, 98, 78, 255},
+    .wall_top_sick = {108, 92, 74, 255},
+    .wall_top_healthy = {178, 156, 120, 255},
+    .wall_dark_sick = {62, 50, 40, 255},
+    .wall_dark_healthy = {88, 74, 56, 255},
+    .plat_top_sick = {118, 94, 68, 255},
+    .plat_top_healthy = {174, 138, 92, 255},
+    .plat_body_sick = {74, 56, 42, 255},
+    .plat_body_healthy = {108, 80, 52, 255},
+    .plat_rim_sick = {184, 146, 88, 255},
+    .plat_rim_healthy = {244, 204, 114, 255},
+    .accent_sick = {196, 148, 78, 225},
+    .accent_healthy = {252, 212, 118, 245},
+    .liquid_sick = {124, 102, 68, 110},
+    .liquid_healthy = {255, 226, 146, 135},
+};
+inline constexpr StructurePalette kPalStructureWorkshop = kPalElenaWorkshop;
+
 [[nodiscard]] inline const StructurePalette& StructurePaletteByIndex(int index) noexcept {
     switch (index) {
         case 0: return kPalHypogeanCisterns;
         case 1: return kPalPendulumTower;
-        default: return kPalGeothermalChamber;
+        case 2: return kPalGeothermalChamber;
+        default: return kPalElenaWorkshop;
     }
 }
 
@@ -602,5 +628,36 @@ inline constexpr Color kCarpSilver{212, 236, 246, 235};
 inline constexpr Color kCarpGold{248, 196, 102, 235};
 inline constexpr Color kDragonflyCyan{102, 244, 252, 245};
 inline constexpr Color kNewtBioGlow{92, 252, 214, 245};
+
+// =============================================================================
+// Token Rifugio / Laboratorio di Elena (Loggia dell'Alba) & Modalita' Fisica Pura
+// =============================================================================
+inline constexpr Color kWorkshopWoodDark{64, 46, 32, 255};
+inline constexpr Color kWorkshopWoodWarm{118, 84, 54, 255};
+inline constexpr Color kWorkshopBrassInlay{238, 196, 108, 255};
+
+inline constexpr Color kChalkboardSlate{22, 30, 36, 250};
+inline constexpr Color kChalkboardFrame{136, 100, 56, 255};
+inline constexpr Color kChalkWhite{238, 236, 224, 245};
+inline constexpr Color kChalkCyan{116, 234, 252, 245};
+inline constexpr Color kChalkAmber{252, 204, 96, 245};
+inline constexpr Color kChalkEmerald{92, 244, 186, 245};
+
+inline constexpr Color kGeodesicTableStone{44, 54, 66, 255};
+inline constexpr Color kGeodesicGridCyan{96, 226, 248, 235};
+inline constexpr Color kPurePhysicsGold{255, 212, 94, 255};
+
+[[nodiscard]] inline Color WorkshopEraColor(int era_index) noexcept {
+    switch (era_index & 3) {
+        case 0: return Color{248, 198, 86, 255};  // Era I: Alba delle Ombre (Oro solare)
+        case 1: return Color{76, 218, 246, 255};  // Era II: Secolo delle Acque e del Suono (Zaffiro/Ciano)
+        case 2: return Color{246, 134, 64, 255};  // Era III: Inverno di Pece (Rame geotermico)
+        default: return Color{88, 246, 198, 255}; // Era IV: Sigillo dell'Armonia (Giada armonica)
+    }
+}
+
+[[nodiscard]] inline Color EraAccentColor(int era_index) noexcept {
+    return WorkshopEraColor(era_index);
+}
 
 } // namespace eco::app::pal

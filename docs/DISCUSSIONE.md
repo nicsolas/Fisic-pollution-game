@@ -41,3 +41,17 @@ Prima di scrivere una sola riga di codice, tutti e 6 gli agenti hanno esaminato 
 - Compilazione C++20 (`-Wall -Wextra -Wpedantic`): **0 errori, 0 warning**.
 - Suite test `ctest --output-on-failure`: **2/2 PASS** (`eco_tests` + `headless_e2e`, inclusi audit ASCII, BFS raggiungibilita' di tutte le zone/reliquie e audit zero residui legacy).
 - Verifica visiva completa su 12+ screenshot ispezionati (con micro-fix al separatore verticale della Cronologia Dialoghi in `04b_fix_separatore_cronologia.md` e polish acqua/vapore/finestre in `05_ambientazioni_e_dettagli.md`).
+
+
+---
+
+## 4. Sessione 2026-11-28 — Verso EQUILIBRIO v1.0: Rifugio di Elena, Fisica Pura Completa & Ottica Speculare (6 Agenti)
+
+Prima di scrivere il codice, i 6 sottoagenti (`narratore-1`, `narratore-2`, `ingegnere-1`, `ingegnere-2`, `artista-1`, `artista-2`) hanno discusso sulla bacheca comune (`#7`..`#14`) concordando il contratto C++20, narrativo e artistico per i punti **2.1**, **2.3** e **2.4** di `docs/TODO_VERSO_1_0.md`:
+- **Punto 2.1 — Rifugio di Elena (`StructureId::ElenaWorkshop` / `LocationId::ElenaWorkshop`)**:
+  - Quarta struttura side-scrolling (`18x36`) accessibile dal portale alle *Terrazze dell'Alba* (`{18, 6..7}`), dotata di **Lavagna delle Sei Leggi Fisiche** (`{15, 9}`), **Galleria Vivente delle Quattro Ere** con i **16 Piedistalli Fisici delle Reliquie** (`{15, 13..28}`) e **Tavolo Geodetico / Condotti di Spedizione** (`{15, 32}`) per il **Viaggio Rapido** verso qualsiasi distretto esplorato (`visited_zones`).
+- **Punto 2.3 — Modalita' "Fisica Pura" Completa & Certificazione**:
+  - **21 Stazioni di Osservazione Empirica (`ObservationNode`)** estese a tutti i 6 distretti e alle 3 strutture dei monumenti con grandezze fisiche grezze ($H=1.20\,\text{m}, S=1.20\,\text{m}$; $P_0=98.1\,\text{kPa}, \rho=1000\,\text{kg/m}^3$; 10 oscillazioni in $28.40\,\text{s}$; $f_{\text{rif}}=114\,\text{Hz}, \Delta f=+6\,\text{Hz}$; $T_C=300\,\text{K}, \eta_C=50\%$; $360^\circ / 5$) consultabili nel **Taccuino di Campo** del Banco di Calibrazione e sulla Lavagna del Laboratorio.
+  - Disattivazione della bussola GPS automatica in Fisica Pura e certificazione **Sigillo del Calcolo Puro — Maestro della Fisica Pura** (`calibrated_in_hard_mode`, `IsPurePhysicsMasteryEarned()`) persistita nel salvataggio e mostrata su Titolo, HUD, Diario, Lavagna ed Epilogo.
+- **Punto 2.4 — Animazioni Espressive & Ottica Speculare Continua ($\theta_i = \theta_r$)**:
+  - Riflessione speculare continua `ComputeSpecularReflection` ($\theta_i = \theta_r$) con goniometro ottico live e supporto a 8 orientamenti ($45^\circ$) sugli specchi solari; sciarpa dinamica reattiva al vento e postura di annotazione su taccuino per Elena + animazioni strumentali dedicate per i 4 NPC.

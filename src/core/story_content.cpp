@@ -193,13 +193,13 @@ std::vector<DialogueLine> DialogueForEvent(StoryEvent e, const StorySnapshot& s)
         case StoryEvent::EnteredPendulumTower:
             return {
                 {"Elena Valli", "Dentro la Torre del Pendolo la luce piove dagli oculi come polvere d'oro. Ogni ballatoio sale verso il grande braccio d'ottone."},
-                {"Elena Valli", "Galileo insegno' che il periodo del pendolo dipende solo dalla sua lunghezza: due metri esatti per 2,84 secondi di cadenza."}
+                {"Elena Valli", "La clessidra della Campana Madre scandisce dieci oscillazioni complete in 28,40 secondi: con l'isocronismo di Galileo ricavero' la lunghezza esatta del braccio."}
             };
 
         case StoryEvent::EnteredGeothermalChamber:
             return {
                 {"Elena Valli", "Colonne esagonali di basalto e archi di rame ossidato: la Camera Geotermica custodisce il calore naturale della faglia."},
-                {"Elena Valli", "Con la sorgente fredda delle cisterne a 300 Kelvin, portare lo scambiatore di Carnot a 600 Kelvin garantisce il 50% di rendimento pulito."}
+                {"Elena Valli", "L'acqua delle cisterne mantiene il condensatore freddo a 300 Kelvin: dalle incisioni sul rendimento di Carnot al 50% posso calcolare la temperatura della sorgente calda."}
             };
 
         case StoryEvent::HydroTrialRun:
@@ -357,14 +357,14 @@ std::vector<DialogueLine> DialogueForEvent(StoryEvent e, const StorySnapshot& s)
             if (s.pollution_level <= 25.0f) {
                 return {
                     {"Miriam Ferro", "Benvenuta nei Giardini Sospesi, Elena. Senti? Da quando l'aria si e' schiarita, perfino i vecchi ulivi hanno cambiato profumo."},
-                    {"Miriam Ferro", "Io sono Miriam. I maestri accordavano le quattro piastre di giada in sequenza crescente per stendere il ponte verso il Risonatore a 120 Hertz."},
-                    {"Elena Valli", "I cristalli di giada vibrano gia' al solo avvicinarsi. Seguo l'ordine armonico delle piastre e calibro il Risonatore [E]."}
+                    {"Miriam Ferro", "Io sono Miriam. Il nostro diapason campione batte a 114 Hertz e genera 6 Hertz di battimento con gli anelli di giada quando il ponte si tende."},
+                    {"Elena Valli", "I cristalli di giada vibrano gia' al solo avvicinarsi. Seguo l'ordine armonico delle piastre, sommo il battimento e calibro il Risonatore [E]."}
                 };
             }
             return {
                 {"Miriam Ferro", "Sei riuscita ad attraversare il Ponte degli Archi! Sono Miriam Ferro, botanica dei Giardini Sospesi."},
-                {"Miriam Ferro", "La cenere soffoca le foglie e i ponti di giada dormono. Attiva le quattro piastre acustiche in sequenza per raggiungere il Risonatore a 120 Hertz."},
-                {"Elena Valli", "Se accordiamo le piastre e il Risonatore senza usare la fornace, la polvere cadra' al suolo e le serre torneranno a vivere."}
+                {"Miriam Ferro", "La cenere soffoca le foglie e i ponti di giada dormono. Attiva le quattro piastre acustiche e ascolta il battimento di 6 Hertz oltre il diapason da 114 Hertz."},
+                {"Elena Valli", "Se accordiamo le piastre e il Risonatore alla frequenza fondamentale senza usare la fornace, la polvere cadra' al suolo e le serre torneranno a vivere."}
             };
 
         case StoryEvent::HarmonicClean:
@@ -419,6 +419,14 @@ std::vector<DialogueLine> DialogueForEvent(StoryEvent e, const StorySnapshot& s)
 
         case StoryEvent::AstrolabeActivated:
             if (IsCleanSnapshot(s) && s.relics_collected >= kRelicsForTrueEnding) {
+                if (s.hard_physics_mode || s.pure_physics_mastery) {
+                    return {
+                        {"Eco di Meridia", "Ogni anello dell'Astrolabio brilla senza macchia e le quattro ere sono tornate intere nella vostra memoria."},
+                        {"Eco di Meridia", "Hai decifrato le sei leggi col solo calcolo puro della mente: il Sigillo del Calcolo Puro e la Valle dei Semi si schiudono davanti a te."},
+                        {"Clara Sereni", "Ce l'abbiamo fatta, Elena! I canali splendono, i giardini fioriscono e hai calcolato ogni misura sul taccuino come i maestri dell'Era I!"},
+                        {"Matteo Verrini", "Tieni le chiavi delle fornaci, dottoressa. Non pensavo di poterlo dire, ma la pazienza del calcolo puro ha vinto sul serio."}
+                    };
+                }
                 return {
                     {"Eco di Meridia", "Ogni anello dell'Astrolabio brilla senza macchia e le quattro ere sono tornate intere nella vostra memoria."},
                     {"Eco di Meridia", "Il Sigillo dell'Armonia si schiude: oltre il Santuario, la Valle dei Semi vi attende sotto un cielo finalmente limpido."},
@@ -430,7 +438,7 @@ std::vector<DialogueLine> DialogueForEvent(StoryEvent e, const StorySnapshot& s)
                 return {
                     {"Eco di Meridia", "Le cinque leggi scorrono pure attraverso la Conca e l'aria torna chiara. Eppure alcuni anelli della nostra storia riposano ancora nella pietra."},
                     {"Lorenzo Altieri", "Hai guarito l'altopiano senza accendere una sola fornace, Elena. Meridia respira di nuovo e i villaggi a valle sono salvi."},
-                    {"Elena Valli", "E se continueremo a raccogliere le reliquie nel Codex [J], sapremo aprire fino in fondo anche l'ultimo segreto dei Meridiani."}
+                    {"Elena Valli", "E se continueremo a raccogliere le reliquie nel Codex [J] e nel Rifugio dell'Alba, sapremo aprire fino in fondo anche l'ultimo segreto dei Meridiani."}
                 };
             }
             return {
@@ -469,8 +477,45 @@ std::vector<DialogueLine> DialogueForEvent(StoryEvent e, const StorySnapshot& s)
 
         case StoryEvent::AllRelics:
             return {
-                {"Elena Valli", "Tutte e sedici le reliquie della Conca di Meridia sono state ritrovate e rimesse in opera nel Codex [J]!"},
+                {"Elena Valli", "Tutte e sedici le reliquie della Conca di Meridia sono state ritrovate e rimesse in opera nel Codex [J] e nelle teche del Rifugio!"},
                 {"Eco di Meridia", "Nessuna voce e' andata perduta. Chi custodisce la memoria intera sa perche' misurare e' un atto d'amore verso la terra."}
+            };
+
+        case StoryEvent::EnteredWorkshop:
+            return {
+                {"Elena Valli", "L'antica Loggia dell'Alba... I primi cartografi Meridiani avevano ricavato qui il loro osservatorio da campo, al riparo dalla cenere."},
+                {"Elena Valli", "Sulla Lavagna d'Ardesia [E] posso incrociare le sei leggi fisiche con i rilievi del taccuino, esporre nelle quattro arcate le Reliquie [E] e aprire i Condotti Geodetici di viaggio rapido [E]."},
+                {"Eco di Meridia", "Ogni misura raccolta all'aperto trova voce dove il portatore ordina le proprie carte."}
+            };
+
+        case StoryEvent::WorkshopChalkboardRead:
+            if (s.hard_physics_mode) {
+                return {
+                    {"Elena Valli", "Ecco il cuore teorico di Meridia: Lambert, Stevino, Galileo, Lorentz, Carnot e l'Interferenza d'Astrolabio incisi sull'ardesia accanto alle costanti fondamentali."},
+                    {"Elena Valli", "In Fisica Pura nessun indicatore mi regala la soluzione: dai dati grezzi rilevati sul campo ricavo io stessa il parametro esatto prima di toccare i banchi."}
+                };
+            }
+            return {
+                {"Elena Valli", "Ecco il cuore teorico di Meridia: Lambert, Stevino, Galileo, Lorentz, Carnot e l'Interferenza d'Astrolabio incisi sull'ardesia accanto alle costanti fondamentali."},
+                {"Elena Valli", "Ogni stazione di osservazione ispezionata sul campo aggiunge qui le grandezze misurate per guidare le mie ipotesi."}
+            };
+
+        case StoryEvent::WorkshopRelicInspect:
+            return {
+                {"Elena Valli", "Vedere i manufatti ricomposti sui piedistalli delle Quattro Ere rivela il disegno intero: ogni reliquia e' insieme memoria storica e strumento operativo."},
+                {"Eco di Meridia", "Quattro ere in quattro arcate: cio' che fu diviso dalla paura torna unito sotto la stessa volta."}
+            };
+
+        case StoryEvent::WorkshopFastTravelUsed:
+            return {
+                {"Elena Valli", "L'astrolabio da tavolo risuona con i camminamenti anulari dell'Era I: i condotti geodetici aprono un varco rapido verso ogni distretto gia' rilevato."}
+            };
+
+        case StoryEvent::PurePhysicsMasteryUnlocked:
+            return {
+                {"Eco di Meridia", "Sei leggi interrogate senza scorciatoie ne' guide precompilate: la pietra riconosce il Sigillo del Calcolo Puro."},
+                {"Lorenzo Altieri", "Incredibile, Elena! Hai ricavato ogni singola misura con carta, formula e osservazione diretta sul campo come i fondatori dell'Era I!"},
+                {"Elena Valli", "Ogni numero sul taccuino aveva una ragione fisica precisa. La Conca di Meridia risponde alla pura deduzione."}
             };
 
         case StoryEvent::Count:
@@ -480,6 +525,13 @@ std::vector<DialogueLine> DialogueForEvent(StoryEvent e, const StorySnapshot& s)
 }
 
 Objective ObjectiveFor(Chapter c, const StorySnapshot& s) {
+    if (s.location == LocationId::ElenaWorkshop) {
+        return {
+            "Rifugio dell'Alba - Studio e Spedizione",
+            "Consulta Lavagna delle Leggi [E], Teche Reliquie [E] o Tavolo Geodetico [E]."
+        };
+    }
+
     if (s.simulation_completed) {
         if (IsCleanSnapshot(s) && s.relics_collected >= kRelicsForTrueEnding) {
             return {
@@ -722,45 +774,60 @@ std::vector<std::string> IntroCrawl() {
     };
 }
 
-std::vector<std::string> EndingText(bool clean_path, int relics_found, int total_relics) {
+std::vector<std::string> EndingText(
+    bool clean_path, int relics_found, int total_relics, bool hard_physics_mode) {
     const std::string relic_summary =
         "Reliquie decifrate nel Codex: " + std::to_string(relics_found) + " / " +
         std::to_string(total_relics) + ".";
+    const std::string pure_physics_seal =
+        "SIGILLO DEL CALCOLO PURO - MAESTRO DELLA FISICA PURA: Hai governato le sei leggi di Meridia tramite pura deduzione empirica e calcolo manuale, senza alcun ausilio strumentale precompilato.";
 
     if (clean_path && relics_found >= kRelicsForTrueEnding) {
-        return {
+        std::vector<std::string> lines = {
             "L'ALBA DI MERIDIA - FINALE RIVELATO",
             "La cenere si dissolve del tutto sopra i sei distretti. I canali tornano turchesi, le rondini tagliano il cielo e i Giardini Sospesi fioriscono.",
             "Nel Santuario dell'Armonia i quattro anelli dell'Astrolabio Centrale si allineano in un accordo limpido di luce e bronzo.",
             "Con gli strumenti e la memoria delle quattro ere ricomposti, l'Eco di Meridia scioglie l'ultimo sigillo verso la Valle dei Semi.",
             "Clara Sereni riapre gli acquedotti verso valle, Lorenzo Altieri trascrive la nuova era e Miriam Ferro raccoglie i semi del risveglio.",
-            "Persino Matteo Verrini depone le chiavi delle fornaci di pece: il metodo paziente dell'osservazione ha dato luce ai villaggi senza ferire la terra.",
-            relic_summary,
-            "Puoi continuare a esplorare la Conca risanata, rileggere il Diario [H] o consultare gli strumenti nel Codex [J]."
+            "Persino Matteo Verrini depone le chiavi delle fornaci di pece: il metodo paziente dell'osservazione ha dato luce ai villaggi senza ferire la terra."
         };
+        if (hard_physics_mode) {
+            lines.push_back(pure_physics_seal);
+        }
+        lines.push_back(relic_summary);
+        lines.push_back("Puoi continuare a esplorare la Conca risanata, il Rifugio dell'Alba, il Diario [H] o il Codex [J].");
+        return lines;
     }
 
     if (clean_path) {
-        return {
+        std::vector<std::string> lines = {
             "LA RINASCITA DELLA CONCA - FINALE ARMONICO",
             "Tutte e cinque le leggi fisiche scorrono senza fumo di combustione. La cappa di cenere si dirada e le piogge acide sui villaggi cessano.",
             "L'Eliostato, le Cisterne, la Torre del Pendolo, i Giardini e la Camera Geotermica tornano a sostenere la vita senza bruciare pece.",
             "Eppure alcuni anelli dell'Astrolabio Centrale restano in penombra: diversi strumenti e cronache dei Meridiani dormono ancora tra le rovine.",
-            "Lorenzo Altieri osserva il mosaico: quando almeno dodici reliquie torneranno nel Codex, il passo della Valle dei Semi si aprira'.",
-            relic_summary,
-            "Continua a esplorare i sei distretti e le tre strutture per ritrovare le reliquie mancanti nel Codex [J]."
+            "Lorenzo Altieri osserva il mosaico: quando almeno dodici reliquie torneranno nel Codex, il passo della Valle dei Semi si aprira'."
         };
+        if (hard_physics_mode) {
+            lines.push_back(pure_physics_seal);
+        }
+        lines.push_back(relic_summary);
+        lines.push_back("Continua a esplorare i sei distretti, le strutture e il Rifugio per ritrovare le reliquie mancanti nel Codex [J].");
+        return lines;
     }
 
-    return {
+    std::vector<std::string> lines = {
         "IL PREZZO DELLA FRETTA - FINALE GRIGIO",
         "I monumenti della Conca erogano energia verso i villaggi a valle, ma una coltre plumbea resta sospesa sopra il Ponte degli Archi.",
         "I rovi di pece stringono ancora i sentieri bassi, la fauna tace e le acque delle cisterne portano l'ombra scura delle fornaci d'emergenza.",
         "Matteo Verrini ottiene la corrente rapida che aveva promesso, ma il suo stesso silenzio davanti all'Astrolabio tradisce il peso della scelta.",
-        "L'Eco di Meridia tace nel mosaico: la frattura dell'Inverno di Pece si e' ripetuta identica.",
-        relic_summary,
-        "La pietra attende: torna ai monumenti forzati a fornace e ricalibrali senza pece [E] per guarire la Conca."
+        "L'Eco di Meridia tace nel mosaico: la frattura dell'Inverno di Pece si e' ripetuta identica."
     };
+    if (hard_physics_mode) {
+        lines.push_back(pure_physics_seal);
+    }
+    lines.push_back(relic_summary);
+    lines.push_back("La pietra attende: torna ai monumenti forzati a fornace e ricalibrali senza pece [E] per guarire la Conca.");
+    return lines;
 }
 
 ZoneInterludeText ZoneInterludeCopy(ZoneId from, ZoneId to) noexcept {
@@ -879,6 +946,12 @@ std::vector<ZoneLandmarkCopy> ZoneLandmarks(ZoneId zone) {
                     "Cresta dei Rovi Vetrificati",
                     "Un fascio concentrato oltre la soglia ordinaria non nutre le foglie, ma fonde la selce in un passo di vetro rovente.",
                     "Sul banco [E] il Regime Critico [R] con stabilizzatore aperto apre scorciatoie arse al prezzo di forte stress termico."
+                },
+                {
+                    "dawn_workshop",
+                    "Loggia dell'Alba - Rifugio del Portatore",
+                    "Antico osservatorio dei cartografi dell'Era I: custodisce la Lavagna delle Sei Leggi, le quattro arcate delle Reliquie e i condotti geodetici.",
+                    "Entra nel Rifugio a sud-ovest per consultare formule e dati empirici [E], ammirare le teche delle Ere o viaggiare rapido verso i distretti esplorati."
                 }
             };
         case ZoneId::CanalQuarter:

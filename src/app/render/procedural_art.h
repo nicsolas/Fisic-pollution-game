@@ -26,8 +26,8 @@ void DrawOverworldProceduralMap(const eco::WorldContext& world);
 // onde di risonanza, getti fumarole e valvole, raggi dei sigilli) e stele diegetiche.
 void DrawOverworldProceduralProps(const eco::WorldContext& world);
 
-// Sfondo stratificato in parallasse e tilemap 2.5D dedicati a ciascuna delle 3 strutture interne
-// (Cisterne Ipogee, Torre del Pendolo, Camera Geotermica).
+// Sfondo stratificato in parallasse e tilemap 2.5D dedicati a ciascuna delle 4 strutture interne
+// (Cisterne Ipogee, Torre del Pendolo, Camera Geotermica, Rifugio / Laboratorio di Elena).
 void DrawStructureProceduralBackdropAndMap(
     const eco::WorldContext& world,
     eco::Vec2 camera_target);

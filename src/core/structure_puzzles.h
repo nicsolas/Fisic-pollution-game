@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/collectible.h"
 #include "core/math_types.h"
 #include "core/player.h"
 #include "core/tilemap.h"
@@ -93,6 +94,12 @@ struct StructurePuzzleEventFlags {
 // Builds the redesigned multi-tier side-scrolling tilemap for the given structure,
 // with initial gate/bridge states already applied.
 [[nodiscard]] Tilemap BuildStructurePuzzleMap(StructureId id, float tile_size = kTileSize);
+
+// Authoritative station & relic pedestal positions inside Elena's Workshop (StructureId::ElenaWorkshop).
+[[nodiscard]] Vec2 GetWorkshopBlackboardPos(float tile_size = kTileSize) noexcept;
+[[nodiscard]] Vec2 GetWorkshopFastTravelPos(float tile_size = kTileSize) noexcept;
+[[nodiscard]] Vec2 GetWorkshopRelicPedestalPos(CollectibleId id, float tile_size = kTileSize) noexcept;
+[[nodiscard]] Vec2 GetWorkshopRelicPedestalPos(int relic_index, float tile_size = kTileSize) noexcept;
 
 // Self-contained logic puzzle state and simulation for a single structure chamber.
 struct StructurePuzzleState {

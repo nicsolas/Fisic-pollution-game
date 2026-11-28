@@ -84,6 +84,10 @@ bool ParseStructureArg(std::string_view arg, eco::StructureId& out_struct) noexc
         out_struct = eco::StructureId::GeothermalChamber;
         return true;
     }
+    if (arg == "3" || arg == "workshop" || arg == "rifugio" || arg == "laboratorio" || arg == "elena") {
+        out_struct = eco::StructureId::ElenaWorkshop;
+        return true;
+    }
     return false;
 }
 
@@ -519,6 +523,39 @@ int RunHeadlessE2E() {
         }
     }
 
+    // Exercise ElenaWorkshop portal in DawnTerraces + Blackboard, Relic Pedestal & Fast Travel Table
+    world.TeleportToZone(eco::ZoneId::DawnTerraces);
+    if (const eco::PortalLink* ws_link = world.overworld.FindPortal(eco::StructureId::ElenaWorkshop);
+        ws_link != nullptr) {
+        world.overworld.portal_cooldown_timer = 0.0f;
+        world.overworld.portal_reentry_locked = false;
+        mutable_p0 = world.players.GetPlayer(0);
+        mutable_p0->pos = {
+            ws_link->world_center.x - mutable_p0->size.x * 0.5f,
+            ws_link->world_center.y - mutable_p0->size.y * 0.5f
+        };
+        input = {};
+        for (int i = 0; i < 6; ++i) {
+            state_manager.Update(eco::kFixedDt);
+            if (std::string_view(state_manager.CurrentState()->Name()) == "StructureState") {
+                break;
+            }
+        }
+        if (std::string_view(state_manager.CurrentState()->Name()) != "StructureState" ||
+            world.active_structure != eco::StructureId::ElenaWorkshop) {
+            std::cerr << "[headless-e2e] Portal failed to enter ElenaWorkshop\n";
+            return 1;
+        }
+        if (!world.ExecuteWorkshopFastTravel(eco::ZoneId::CanalQuarter) ||
+            world.current_mode != eco::GameMode::Overworld ||
+            world.current_zone != eco::ZoneId::CanalQuarter) {
+            std::cerr << "[headless-e2e] ExecuteWorkshopFastTravel to CanalQuarter failed\n";
+            return 1;
+        }
+        state_manager.RequestTransition(std::make_unique<eco::app::OverworldState>(ctx));
+        state_manager.ApplyPendingTransition();
+    }
+
     // Calibrate HarmonicResonator in HangingGardens -> unlocks CentralAstrolabe
     world.TeleportToZone(eco::ZoneId::HangingGardens);
     auto& harmonic = world.GetMachine(eco::MachineType::HarmonicResonator);
@@ -581,6 +618,10 @@ struct WindowedOptions {
     bool open_history = false;
     bool open_codex = false;
     bool open_modal = false;
+    bool open_blackboard = false;
+    bool open_fast_travel = false;
+    bool hard_physics = false;
+    bool inspect_nodes = false;
     bool collect_all = false;
     bool clean_all = false;
     bool risky_all = false;
@@ -728,7 +769,26 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
         world.EnsureInitialized();
         world.guidance_mode = static_cast<eco::GuidanceAssistMode>(
             std::clamp(graphics_settings.guidance_mode_index, 0, 2));
+        if (opt.hard_physics) {
+            graphics_settings.hard_physics_mode = true;
+        }
         world.hard_physics_mode = graphics_settings.hard_physics_mode;
+
+        if (opt.inspect_nodes) {
+            for (auto& node : world.zone_mechanics.observation_nodes) {
+                node.inspected = true;
+            }
+            for (auto& sp : world.structure.saved_puzzles) {
+                for (auto& node : sp.observation_nodes) {
+                    node.inspected = true;
+                }
+            }
+            for (auto& node : world.structure.puzzle.observation_nodes) {
+                node.inspected = true;
+            }
+            world.observations_inspected_count =
+                static_cast<int>(world.zone_mechanics.observation_nodes.size());
+        }
 
         if (opt.collect_all) {
             world.collectibles.CollectAll();
@@ -740,6 +800,12 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                 m.approach = eco::CalibrationApproach::CleanSlow;
                 m.current_param = m.target_param;
                 m.stabilizer_value = m.clean_stabilizer_target;
+                if (world.hard_physics_mode) {
+                    m.calibrated_in_hard_mode = true;
+                }
+            }
+            for (std::size_t zi = 0; zi < world.visited_zones.size(); ++zi) {
+                world.visited_zones[zi] = true;
             }
             world.GetMachine(eco::MachineType::CentralAstrolabe).unlocked = true;
             world.GetNpc(eco::NpcId::ClaraSereni).recruited = true;
@@ -752,6 +818,10 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                 auto& astro = world.GetMachine(eco::MachineType::CentralAstrolabe);
                 astro.state = eco::MachineState::CleanActive;
                 astro.approach = eco::CalibrationApproach::CleanSlow;
+                if (world.hard_physics_mode) {
+                    astro.calibrated_in_hard_mode = true;
+                    world.pure_physics_mastery_earned = true;
+                }
                 world.simulation_completed = true;
             }
             world.RefreshSystemicWorldState();
@@ -800,7 +870,49 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
 
         if (opt.open_modal) {
             world.OpenCalibrationModalFor(world.ActiveMachine().type);
-            (void)world.ExecuteModalTrial();
+            if (!world.hard_physics_mode) {
+                (void)world.ExecuteModalTrial();
+            }
+        }
+        if (opt.open_blackboard) {
+            if (auto* p0 = world.players.GetPlayer(0);
+                p0 != nullptr && world.active_structure == eco::StructureId::ElenaWorkshop) {
+                const eco::Vec2 bb = eco::GetWorkshopBlackboardPos();
+                p0->pos = {bb.x - p0->size.x * 0.5f, bb.y + eco::kTileSize * 0.5f - p0->size.y};
+                world.structure.camera_target = p0->Center();
+            }
+            world.workshop_blackboard_open = true;
+            world.workshop_fast_travel_open = false;
+            world.UpdateProximityPrompts();
+        } else if (opt.open_fast_travel) {
+            for (std::size_t zi = 0; zi < world.visited_zones.size(); ++zi) {
+                world.visited_zones[zi] = true;
+            }
+            if (auto* p0 = world.players.GetPlayer(0);
+                p0 != nullptr && world.active_structure == eco::StructureId::ElenaWorkshop) {
+                const eco::Vec2 ft = eco::GetWorkshopFastTravelPos();
+                p0->pos = {ft.x - p0->size.x * 0.5f, ft.y + eco::kTileSize * 0.5f - p0->size.y};
+                world.structure.camera_target = p0->Center();
+            }
+            world.workshop_fast_travel_open = true;
+            world.workshop_blackboard_open = false;
+            world.UpdateProximityPrompts();
+        } else if (opt.has_structure && opt.target_structure == eco::StructureId::ElenaWorkshop) {
+            // Posiziona Elena al centro della Galleria delle 4 Ere per mostrare i piedistalli e le teche
+            world.story.Observe(world.BuildStorySnapshot());
+            while (world.story.HasActiveDialogue()) {
+                world.story.AdvanceDialogue();
+            }
+            world.zone_banner_timer = 0.0f;
+            if (auto* p0 = world.players.GetPlayer(0); p0 != nullptr) {
+                const eco::Vec2 gallery_center = eco::GetWorkshopRelicPedestalPos(5);
+                p0->pos = {
+                    gallery_center.x - p0->size.x * 0.5f,
+                    gallery_center.y + eco::kTileSize * 0.5f - p0->size.y
+                };
+                world.structure.camera_target = p0->Center();
+                world.UpdateProximityPrompts();
+            }
         }
 
         // Assicura che la storia abbia osservato lo stato iniziale (utile per --open-history)
@@ -867,7 +979,9 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                 in_gameplay_state = (sname == "OverworldState" || sname == "StructureState");
             }
             const bool allow_journal_open =
-                !paused && in_gameplay_state && !world.calibration_modal.is_open && !world.interlude.active;
+                !paused && in_gameplay_state && !world.calibration_modal.is_open &&
+                !world.workshop_blackboard_open && !world.workshop_fast_travel_open &&
+                !world.interlude.active;
             const bool journal_open =
                 paused ? journal.IsOpen() : journal.UpdateAndHandleInput(ctx, allow_journal_open);
             ctx.overlay_blocking_input = paused || journal_open;
@@ -968,6 +1082,15 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
             pause_menu.DrawOverlay(ctx, graphics_settings);
             EndTextureMode();
 
+            // Se un click mouse nel Tavolo Geodetico (Draw) ha eseguito il Viaggio Rapido verso l'Overworld,
+            // sincronizza subito lo stato attivo in GameStateManager senza sovrascrivere la zona di destinazione.
+            if (state_manager.HasActiveState() &&
+                std::string_view(state_manager.CurrentState()->Name()) == "StructureState" &&
+                world.current_mode == eco::GameMode::Overworld) {
+                world.returning_from_structure = false;
+                state_manager.RequestTransition(std::make_unique<eco::app::OverworldState>(ctx));
+            }
+
             BeginDrawing();
             rlViewport(0, 0, fb_w, fb_h);
             rlMatrixMode(RL_PROJECTION);
@@ -1037,8 +1160,11 @@ void PrintUsage() {
     std::cerr << "Usage: eco_proto [--headless-e2e | --smoke-frames N [--screenshot FILE]]\n"
               << "                 [--skip-title] [--scene title|intro|overworld|structure]\n"
               << "                 [--zone dawn|canals|wind|gardens|caldera|sanctuary]\n"
-              << "                 [--structure cisterns|pendulum|geothermal|0|1|2]\n"
+              << "                 [--structure cisterns|pendulum|geothermal|workshop|0|1|2|3]\n"
               << "                 [--pollution 0..100] [--open-history] [--open-codex]\n"
+              << "                 [--open-modal] [--open-blackboard] [--open-fast-travel]\n"
+              << "                 [--hard-physics] [--inspect-nodes]\n"
+              << "                 [--capture-scene workshop|blackboard|fast-travel|pure-physics|epilogue-pure]\n"
               << "                 [--collect-all] [--clean-all] [--epilogue]\n"
               << "                 [--open-pause] [--open-settings] [--mute]\n"
               << "                 [--monitor -1|0|1|...] [--gpu auto|nvidia|intel|amd]\n";
@@ -1116,6 +1242,70 @@ int main(int argc, char** argv) {
             if (!scene_given) {
                 opt.scene = "overworld";
                 scene_given = true;
+            }
+        } else if (arg == "--open-blackboard") {
+            opt.open_blackboard = true;
+            opt.has_structure = true;
+            opt.target_structure = eco::StructureId::ElenaWorkshop;
+            opt.scene = "structure";
+            scene_given = true;
+        } else if (arg == "--open-fast-travel") {
+            opt.open_fast_travel = true;
+            opt.has_structure = true;
+            opt.target_structure = eco::StructureId::ElenaWorkshop;
+            opt.scene = "structure";
+            scene_given = true;
+        } else if (arg == "--hard-physics") {
+            opt.hard_physics = true;
+        } else if (arg == "--inspect-nodes") {
+            opt.inspect_nodes = true;
+        } else if (arg == "--capture-scene" && i + 1 < argc) {
+            const std::string_view preset(argv[++i]);
+            if (preset == "workshop" || preset == "workshop_overview") {
+                opt.has_structure = true;
+                opt.target_structure = eco::StructureId::ElenaWorkshop;
+                opt.scene = "structure";
+                opt.collect_all = true;
+                opt.clean_all = true;
+                scene_given = true;
+            } else if (preset == "blackboard" || preset == "workshop_blackboard") {
+                opt.has_structure = true;
+                opt.target_structure = eco::StructureId::ElenaWorkshop;
+                opt.scene = "structure";
+                opt.open_blackboard = true;
+                opt.inspect_nodes = true;
+                opt.collect_all = true;
+                opt.clean_all = true;
+                opt.hard_physics = true;
+                scene_given = true;
+            } else if (preset == "fast-travel" || preset == "workshop_fast_travel") {
+                opt.has_structure = true;
+                opt.target_structure = eco::StructureId::ElenaWorkshop;
+                opt.scene = "structure";
+                opt.open_fast_travel = true;
+                opt.collect_all = true;
+                opt.clean_all = true;
+                scene_given = true;
+            } else if (preset == "pure-physics" || preset == "pure_physics_modal") {
+                opt.scene = "structure";
+                opt.has_structure = true;
+                opt.target_structure = eco::StructureId::HypogeanCisterns;
+                opt.open_modal = true;
+                opt.hard_physics = true;
+                opt.inspect_nodes = true;
+                scene_given = true;
+            } else if (preset == "epilogue-pure" || preset == "pure_physics_epilogue") {
+                opt.scene = "overworld";
+                opt.has_zone = true;
+                opt.target_zone = eco::ZoneId::HarmonySanctuary;
+                opt.collect_all = true;
+                opt.clean_all = true;
+                opt.hard_physics = true;
+                opt.epilogue = true;
+                scene_given = true;
+            } else {
+                std::cerr << "Preset --capture-scene sconosciuto: " << preset << "\n";
+                return 2;
             }
         } else if (arg == "--collect-all") {
             opt.collect_all = true;
