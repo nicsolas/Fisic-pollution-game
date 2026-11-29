@@ -16,8 +16,10 @@
 #include "app/audio/audio_engine.h"
 #include "app/game_state_manager.h"
 #include "app/gpu_selector.h"
+#include "app/overlay_stack.h"
 #include "app/overworld_state.h"
 #include "app/raylib_input.h"
+#include "app/render/game_feel.h"
 #include "app/render/palette.h"
 #include "app/render/particles.h"
 #include "app/render/ui_style.h"
@@ -67,6 +69,19 @@ constexpr std::array<DialogueSpeedOption, 3> kDialogueSpeedOptions = {{
     {38.0f, "Lento (38 cps)"},
     {58.0f, "Normale (58 cps)"},
     {84.0f, "Rapido (84 cps)"}
+}};
+
+struct ShakeIntensityOption {
+    float strength;
+    const char* label;
+};
+
+constexpr std::array<ShakeIntensityOption, 5> kShakeIntensityOptions = {{
+    {0.00f, "0% (Spenta)"},
+    {0.25f, "25%"},
+    {0.50f, "50%"},
+    {0.75f, "75%"},
+    {1.00f, "100%"}
 }};
 
 constexpr std::array<float, 5> kLegacyVolumeLevels = {0.0f, 0.25f, 0.50f, 0.75f, 1.00f};
@@ -188,7 +203,7 @@ void EnsureControllerBindingsInitialized(GraphicsSettings& settings) noexcept {
 [[nodiscard]] int OptionCountForCategory(PauseSettingsMenu::SettingsCategory cat) noexcept {
     switch (cat) {
         case PauseSettingsMenu::SettingsCategory::Game:
-            return 5;
+            return 6;
         case PauseSettingsMenu::SettingsCategory::Graphics:
             return 6;
         case PauseSettingsMenu::SettingsCategory::Environment:
@@ -331,6 +346,7 @@ void ResetCategoryDefaults(
             settings.show_fps = false;
             settings.dialogue_speed_index = 1;
             settings.hard_physics_mode = false;
+            settings.shake_intensity_index = 4;
             break;
         case PauseSettingsMenu::SettingsCategory::Graphics:
             settings.monitor_index = -1;
@@ -415,6 +431,9 @@ void AdjustSettingValue(
                 settings.dialogue_speed_index = (settings.dialogue_speed_index + dir + n) % n;
             } else if (row == 4) {
                 settings.hard_physics_mode = !settings.hard_physics_mode;
+            } else if (row == 5) {
+                const int n = static_cast<int>(kShakeIntensityOptions.size());
+                settings.shake_intensity_index = (settings.shake_intensity_index + dir + n) % n;
             }
             break;
         case PauseSettingsMenu::SettingsCategory::Graphics:
@@ -577,6 +596,9 @@ bool LoadGraphicsSettings(GraphicsSettings& settings, const std::string& path) {
                 std::clamp(ParseIntSetting(val, 1), 0, static_cast<int>(kDialogueSpeedOptions.size()) - 1);
         } else if (key == "hard_physics_mode") {
             settings.hard_physics_mode = (ParseIntSetting(val, 0) != 0);
+        } else if (key == "shake_intensity_index") {
+            settings.shake_intensity_index =
+                std::clamp(ParseIntSetting(val, 4), 0, static_cast<int>(kShakeIntensityOptions.size()) - 1);
         } else if (key == "gpu_preference") {
             if (!val.empty()) {
                 settings.gpu_preference = val;
@@ -669,6 +691,7 @@ bool SaveGraphicsSettings(const GraphicsSettings& settings, const std::string& p
     out << "compact_tutorial=" << (settings.compact_tutorial ? 1 : 0) << "\n";
     out << "dialogue_speed_index=" << settings.dialogue_speed_index << "\n";
     out << "hard_physics_mode=" << (settings.hard_physics_mode ? 1 : 0) << "\n";
+    out << "shake_intensity_index=" << settings.shake_intensity_index << "\n";
     out << "gpu_preference=" << settings.gpu_preference << "\n";
     out << "particle_density=" << settings.particle_density << "\n";
     out << "fog_haze_intensity=" << settings.fog_haze_intensity << "\n";
@@ -722,6 +745,12 @@ void ApplyGraphicsSettingsToRuntime(const GraphicsSettings& settings) {
     env_cfg.zone_weather_intensity = std::clamp(settings.zone_weather_intensity, 0.0f, 1.0f);
     env_cfg.atmosphere_enabled = settings.atmosphere_enabled;
     SetEnvironmentEffectsConfig(env_cfg);
+
+    const int shake_idx = std::clamp(
+        settings.shake_intensity_index,
+        0,
+        static_cast<int>(kShakeIntensityOptions.size()) - 1);
+    SetGlobalShakeStrength(kShakeIntensityOptions[static_cast<std::size_t>(shake_idx)].strength);
 
     ApplyGlobalAudioSettings(
         std::clamp(settings.master_volume, 0.0f, 1.0f),
@@ -856,6 +885,22 @@ void PauseSettingsMenu::Close() noexcept {
     dragging_slider_row_ = -1;
 }
 
+void PauseSettingsMenu::CloseTopLayer() noexcept {
+    dragging_slider_row_ = -1;
+    if (!is_open_) {
+        return;
+    }
+    if (in_settings_) {
+        if (opened_from_title_) {
+            Close();
+        } else {
+            in_settings_ = false;
+        }
+        return;
+    }
+    Close();
+}
+
 void PauseSettingsMenu::TriggerSaveFeedback(const char* message) noexcept {
     save_feedback_timer_ = 2.6f;
     save_feedback_msg_ = (message != nullptr) ? std::string(message) : std::string("Partita salvata!");
@@ -864,7 +909,8 @@ void PauseSettingsMenu::TriggerSaveFeedback(const char* message) noexcept {
 bool PauseSettingsMenu::UpdateAndHandleInput(
     AppContext& ctx,
     GraphicsSettings& settings,
-    JournalOverlay* journal) {
+    JournalOverlay* journal,
+    OverlayStack* overlay_stack) {
     const int guidance_idx = std::clamp(settings.guidance_mode_index, 0, 2);
     ctx.world.guidance_mode = static_cast<eco::GuidanceAssistMode>(guidance_idx);
     ctx.world.hard_physics_mode = settings.hard_physics_mode;
@@ -907,13 +953,21 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
 
     const MenuInputState menu_in = PollMenuInput(GetFrameTime());
 
-    // Avanzamento esplicito dei dialoghi (non durante intramezzi o menu)
-    if (!is_open_ &&
+    if (overlay_stack != nullptr && journal != nullptr) {
+        overlay_stack->SyncFromState(ctx, *this, *journal);
+    }
+    const bool any_overlay_open =
+        (overlay_stack != nullptr)
+            ? overlay_stack->HasAny()
+            : (is_open_ ||
+               (journal != nullptr && journal->IsOpen()) ||
+               ctx.world.calibration_modal.is_open ||
+               ctx.world.workshop_blackboard_open ||
+               ctx.world.workshop_fast_travel_open);
+
+    // Avanzamento esplicito dei dialoghi (solo quando lo stack overlay e' vuoto)
+    if (!any_overlay_open &&
         !ctx.world.interlude.active &&
-        (journal == nullptr || !journal->IsOpen()) &&
-        !ctx.world.calibration_modal.is_open &&
-        !ctx.world.workshop_blackboard_open &&
-        !ctx.world.workshop_fast_travel_open &&
         ctx.world.story.HasActiveDialogue() &&
         (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
          IsKeyPressed(KEY_E) || IsKeyPressed(KEY_SPACE) ||
@@ -925,11 +979,8 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
     }
 
     // Avanzamento rapido dei dialoghi se il giocatore attiva il ritmo sintetico
-    if (!is_open_ &&
+    if (!any_overlay_open &&
         !ctx.world.interlude.active &&
-        (journal == nullptr || !journal->IsOpen()) &&
-        !ctx.world.workshop_blackboard_open &&
-        !ctx.world.workshop_fast_travel_open &&
         settings.compact_tutorial && ctx.world.story.HasActiveDialogue() &&
         ctx.world.story.LineElapsed() > 3.2f) {
         ctx.world.story.AdvanceDialogue();
@@ -937,34 +988,28 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
 
     const bool on_title = IsTitleStateActive(ctx);
 
-    // Priorita' ESC / START(+): Intramezzo (salta) -> Calibrazione -> Overlay Laboratorio -> Diario [H/J] -> Menu di Pausa / Impostazioni
+    // Priorita' ESC / START(+): Intramezzo (salta) -> Pop dell'overlay in cima allo stack -> Apri Pausa / Impostazioni
     if (menu_in.pause_pressed) {
-        if (!is_open_) {
-            if (ctx.world.interlude.active) {
-                if (ctx.world.interlude.CanSkip()) {
-                    ctx.world.SkipZoneInterlude();
-                    ctx.block_state_input_this_frame = true;
-                    PlayUiSfx(SfxId::UiClick, 0.45f, 1.0f);
-                }
-                return false;
-            }
-            if (ctx.world.calibration_modal.is_open) {
-                ctx.world.calibration_modal.Cancel();
+        if (!is_open_ && ctx.world.interlude.active) {
+            if (ctx.world.interlude.CanSkip()) {
+                ctx.world.SkipZoneInterlude();
                 ctx.block_state_input_this_frame = true;
-                return false;
+                PlayUiSfx(SfxId::UiClick, 0.45f, 1.0f);
             }
-            if (ctx.world.workshop_blackboard_open || ctx.world.workshop_fast_travel_open) {
-                ctx.world.workshop_blackboard_open = false;
-                ctx.world.workshop_fast_travel_open = false;
-                ctx.block_state_input_this_frame = true;
+            return false;
+        }
+        if (overlay_stack != nullptr && journal != nullptr && overlay_stack->HasAny()) {
+            const OverlayKind popped = overlay_stack->Top();
+            (void)overlay_stack->PopTop(ctx, *this, *journal);
+            if (popped == OverlayKind::WorkshopBlackboard || popped == OverlayKind::WorkshopFastTravel) {
                 PlayUiSfx(SfxId::UiClick, 0.45f, 0.96f);
-                return false;
             }
-            if (journal != nullptr && journal->IsOpen()) {
-                journal->Close();
+            if (popped == OverlayKind::SettingsMenu && !is_open_) {
                 ctx.block_state_input_this_frame = true;
-                return false;
             }
+            return is_open_;
+        }
+        if (!is_open_) {
             if (on_title) {
                 OpenSettingsDirect();
             } else {
@@ -972,21 +1017,11 @@ bool PauseSettingsMenu::UpdateAndHandleInput(
             }
             return true;
         }
-
-        dragging_slider_row_ = -1;
-        if (in_settings_) {
-            if (opened_from_title_) {
-                Close();
-                ctx.block_state_input_this_frame = true;
-                return false;
-            }
-            in_settings_ = false;
-            return true;
+        CloseTopLayer();
+        if (!is_open_) {
+            ctx.block_state_input_this_frame = true;
         }
-
-        Close();
-        ctx.block_state_input_this_frame = true;
-        return false;
+        return is_open_;
     }
 
     if (!is_open_ && on_title && IsKeyPressed(KEY_O)) {
@@ -1627,6 +1662,15 @@ void PauseSettingsMenu::DrawOverlay(const AppContext& ctx, const GraphicsSetting
             settings.hard_physics_mode,
             settings.hard_physics_mode ? "Attiva (Calcolo Manuale)" : "Standard",
             settings.hard_physics_mode ? pal::kAmberGlow : pal::kJadeGlow);
+        const int shake_idx = std::clamp(
+            settings.shake_intensity_index,
+            0,
+            static_cast<int>(kShakeIntensityOptions.size()) - 1);
+        draw_choice(
+            5,
+            "Intensita' Vibrazione Camera",
+            kShakeIntensityOptions[static_cast<std::size_t>(shake_idx)].label,
+            (shake_idx == 0) ? Color{154, 174, 190, 235} : pal::kBronzeBright);
 
         const char* guide_desc =
             settings.hard_physics_mode
@@ -1636,13 +1680,13 @@ void PauseSettingsMenu::DrawOverlay(const AppContext& ctx, const GraphicsSetting
                        : ((g_mode == eco::GuidanceAssistMode::AlwaysOn)
                               ? "Sempre Attiva: bussola obiettivo, metri e indicatori direzionali sempre visibili su schermo."
                               : "Spenta: bussola e frecce di guida disattivati per un'esplorazione puramente diegetica."));
-        DrawTextShadow(guide_desc, layout.bx + 26, layout.by + 362, 13, settings.hard_physics_mode ? pal::kAmberGlow : g_col);
+        DrawTextShadow(guide_desc, layout.bx + 26, layout.by + 402, 13, settings.hard_physics_mode ? pal::kAmberGlow : g_col);
 
         const char* hard_desc =
             settings.hard_physics_mode
                 ? "Calibrazione Hard: zero tacche target, zero barre verdi live, zero percentuali pre-prova. Calcola e usa rotellina/slider."
                 : "Modalita' Standard: curve guidate, indicatori di banda e anteprima live nel banco di calibrazione.";
-        DrawTextShadow(hard_desc, layout.bx + 26, layout.by + 386, 13, settings.hard_physics_mode ? pal::kParchmentText : Color{168, 198, 212, 225});
+        DrawTextShadow(hard_desc, layout.bx + 26, layout.by + 426, 13, settings.hard_physics_mode ? pal::kParchmentText : Color{168, 198, 212, 225});
 
         // Info leggera memoria zone separate (diagnostica utile)
         const eco::MemoryMetrics mem = ctx.world.GetMemoryMetrics();

@@ -1350,12 +1350,13 @@ void DrawBioPlanterProp(
     DrawHealedPollenMotes(x, y, 1.15f, sim_time, bp.id * 37 + 11, pal::kFloraPollenGold);
 }
 
-void DrawSingleAmbientCritter(const eco::AmbientCritter& cr, float sim_time) {
+void DrawSingleAmbientCritter(const eco::AmbientCritter& cr, float sim_time, float render_alpha = 1.0f) {
     if (!cr.active) {
         return;
     }
-    const float x = cr.pos.x;
-    const float y = cr.pos.y;
+    const eco::Vec2 rpos = cr.InterpolatedPos(render_alpha);
+    const float x = rpos.x;
+    const float y = rpos.y;
     const float spd_len = cr.velocity.Length();
     const eco::Vec2 dir = (spd_len > 1e-3f)
                               ? (cr.velocity / spd_len)
@@ -1428,7 +1429,12 @@ void DrawSingleAmbientCritter(const eco::AmbientCritter& cr, float sim_time) {
     }
 }
 
-void DrawAmbientFauna(const eco::WorldContext& world, eco::Vec2 cam, float half_w, float half_h) {
+void DrawAmbientFauna(
+    const eco::WorldContext& world,
+    eco::Vec2 cam,
+    float half_w,
+    float half_h,
+    float render_alpha = 1.0f) {
     const eco::ZoneEcoStatus eco_st = world.ActiveSceneEcoStatus();
     // Quando l'inquinamento e' alto o si usa il bypass sporco, la fauna sparisce completamente!
     if (eco_st.fauna_count <= 0 ||
@@ -1448,9 +1454,10 @@ void DrawAmbientFauna(const eco::WorldContext& world, eco::Vec2 cam, float half_
             if (!cr.active) {
                 continue;
             }
-            if (std::fabs(cr.pos.x - cam.x) <= half_w + 48.0f &&
-                std::fabs(cr.pos.y - cam.y) <= half_h + 48.0f) {
-                DrawSingleAmbientCritter(cr, sim_time);
+            const eco::Vec2 rpos = cr.InterpolatedPos(render_alpha);
+            if (std::fabs(rpos.x - cam.x) <= half_w + 48.0f &&
+                std::fabs(rpos.y - cam.y) <= half_h + 48.0f) {
+                DrawSingleAmbientCritter(cr, sim_time, render_alpha);
             }
             ++drawn;
         }
@@ -1783,7 +1790,12 @@ void DrawZoneMechanicsGround(const eco::WorldContext& world, eco::Vec2 cam, floa
     }
 }
 
-void DrawZoneMechanicsElevated(const eco::WorldContext& world, eco::Vec2 cam, float half_w, float half_h) {
+void DrawZoneMechanicsElevated(
+    const eco::WorldContext& world,
+    eco::Vec2 cam,
+    float half_w,
+    float half_h,
+    float render_alpha = 1.0f) {
     const eco::ZoneId zone = world.overworld.active_zone;
     const eco::ZoneMechanicState& zm = world.zone_mechanics;
     const float sim_time = world.sim_time;
@@ -2061,7 +2073,7 @@ void DrawZoneMechanicsElevated(const eco::WorldContext& world, eco::Vec2 cam, fl
     }
 
     // 4. Fauna Sistemica Viva (rondini, carpe argentate, libellule; 0 se inquinato/Dirty)
-    DrawAmbientFauna(world, cam, half_w, half_h);
+    DrawAmbientFauna(world, cam, half_w, half_h, render_alpha);
 }
 
 // =============================================================================
@@ -3124,7 +3136,7 @@ std::size_t ProceduralArtCacheBytes() noexcept {
 // =============================================================================
 // Overworld Map — Zona Attiva Dedicata (26x36), 6 Identita' Bioma & Meccaniche
 // =============================================================================
-void DrawOverworldProceduralMap(const eco::WorldContext& world) {
+void DrawOverworldProceduralMap(const eco::WorldContext& world, eco::Vec2 camera_target) {
     const eco::Tilemap& tilemap = world.overworld.tilemap;
     const eco::ZoneId zone = world.overworld.active_zone;
     const pal::DistrictPalette& dp = pal::GetDistrictPalette(zone);
@@ -3141,7 +3153,7 @@ void DrawOverworldProceduralMap(const eco::WorldContext& world) {
         return;
     }
 
-    const eco::Vec2 cam = world.overworld.camera_target;
+    const eco::Vec2 cam = camera_target;
     const float half_w = static_cast<float>(eco::kWindowWidth) * 0.5f + tilemap.TileSize() * 2.5f;
     const float half_h = static_cast<float>(eco::kWindowHeight) * 0.5f + tilemap.TileSize() * 2.5f;
     const int min_col = std::max(0, static_cast<int>(std::floor((cam.x - half_w) / tilemap.TileSize())));
@@ -3797,13 +3809,13 @@ void DrawOverworldProceduralMap(const eco::WorldContext& world) {
 // =============================================================================
 // Overworld Props — Varchi, Affreschi, Flora, Meccaniche Elevate & Stele
 // =============================================================================
-void DrawOverworldProceduralProps(const eco::WorldContext& world) {
+void DrawOverworldProceduralProps(const eco::WorldContext& world, eco::Vec2 camera_target, float render_alpha) {
     const eco::ZoneId zone = world.overworld.active_zone;
     const pal::DistrictPalette& dp = pal::GetDistrictPalette(zone);
     const float poll = world.ecosystem.PollutionRatio();
     const float health = 1.0f - poll;
     const float sim_time = world.sim_time;
-    const eco::Vec2 cam = world.overworld.camera_target;
+    const eco::Vec2 cam = camera_target;
     const float half_w = static_cast<float>(eco::kWindowWidth) * 0.5f + 120.0f;
     const float half_h = static_cast<float>(eco::kWindowHeight) * 0.5f + 120.0f;
     const float wind_gust = (zone == eco::ZoneId::WindPlateau) ? world.zone_mechanics.wind.gust_intensity : 0.0f;
@@ -3917,7 +3929,7 @@ void DrawOverworldProceduralProps(const eco::WorldContext& world) {
     }
 
     // 3. Elementi elevati delle 6 meccaniche top-down (specchi/fasci, leve, monoliti/raffiche, getti/valvole, cristalli)
-    DrawZoneMechanicsElevated(world, cam, half_w, half_h);
+    DrawZoneMechanicsElevated(world, cam, half_w, half_h, render_alpha);
 
     // 4. Stele Diegetiche dei Portali Struttura presenti nella zona attiva
     for (const auto& portal : world.overworld.portals) {
@@ -3947,7 +3959,8 @@ void DrawOverworldProceduralProps(const eco::WorldContext& world) {
 // =============================================================================
 void DrawStructureProceduralBackdropAndMap(
     const eco::WorldContext& world,
-    eco::Vec2 camera_target) {
+    eco::Vec2 camera_target,
+    float render_alpha) {
     const eco::Tilemap& tilemap = world.structure.tilemap;
     const eco::StructureId sid = world.structure.active_structure;
     const pal::StructurePalette& sp = pal::GetStructurePalette(sid);
@@ -4297,7 +4310,8 @@ void DrawStructureProceduralBackdropAndMap(
             world,
             camera_target,
             static_cast<float>(eco::kWindowWidth) * 0.6f,
-            static_cast<float>(eco::kWindowHeight) * 0.6f);
+            static_cast<float>(eco::kWindowHeight) * 0.6f,
+            render_alpha);
     }
 
     // Stazioni di Osservazione Diegetica in tutte le strutture interne (Cisterne, Torre del Pendolo, Camera Geotermica)

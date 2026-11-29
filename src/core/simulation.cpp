@@ -758,6 +758,7 @@ void OverworldSim::InitializeDefault() {
     const TileCoord def_spawn = Tilemap::DefaultZoneSpawnTile(active_zone);
     spawn_point = CenteredTopLeftForTile(tilemap, def_spawn.row, def_spawn.col);
     camera_target = {spawn_point.x + kPlayerWidth * 0.5f, spawn_point.y + kPlayerHeight * 0.5f};
+    prev_camera_target = camera_target;
     initialized = true;
 }
 
@@ -778,6 +779,7 @@ void OverworldSim::LoadZone(ZoneId zone, std::optional<TileCoord> arrival_tile) 
     const TileCoord target_tile = arrival_tile.value_or(Tilemap::DefaultZoneSpawnTile(zone));
     spawn_point = CenteredTopLeftForTile(tilemap, target_tile.row, target_tile.col);
     camera_target = {spawn_point.x + kPlayerWidth * 0.5f, spawn_point.y + kPlayerHeight * 0.5f};
+    prev_camera_target = camera_target;
     gateway_cooldown_timer = kPortalCooldownSeconds;
     gateway_reentry_locked = true;
 
@@ -904,6 +906,8 @@ void OverworldSim::OnEnter(
     } else {
         camera_target = {anchor.x + kPlayerWidth * 0.5f, anchor.y + kPlayerHeight * 0.5f};
     }
+    prev_camera_target = camera_target;
+    players.SnapPrevPositions();
 }
 
 OverworldStepResult OverworldSim::Step(
@@ -1107,6 +1111,7 @@ void StructureSim::SelectStructure(StructureId id) {
 
     spawn_point = StructureSpawnFor(tilemap, id);
     camera_target = {spawn_point.x + kPlayerWidth * 0.5f, spawn_point.y + kPlayerHeight * 0.5f};
+    prev_camera_target = camera_target;
 }
 
 void StructureSim::UnloadMemory() noexcept {
@@ -1167,6 +1172,8 @@ void StructureSim::OnEnter(StructureId id, PlayerManager& players, bool bridge_u
     } else {
         camera_target = {anchor.x + kPlayerWidth * 0.5f, anchor.y + kPlayerHeight * 0.5f};
     }
+    prev_camera_target = camera_target;
+    players.SnapPrevPositions();
 }
 
 StructureStepResult StructureSim::Step(
@@ -1833,6 +1840,7 @@ void WorldContext::EnterStructure(StructureId id) {
     TriggerStructureBanner(id);
     UpdateProximityPrompts();
     story.Observe(BuildStorySnapshot());
+    SnapRenderInterpolation();
 }
 
 void WorldContext::ExitToOverworld() {
@@ -1859,6 +1867,7 @@ void WorldContext::ExitToOverworld() {
     TriggerZoneBanner(current_zone);
     UpdateProximityPrompts();
     story.Observe(BuildStorySnapshot());
+    SnapRenderInterpolation();
 }
 
 void WorldContext::TeleportToZone(ZoneId zone) {
@@ -1891,6 +1900,7 @@ void WorldContext::TeleportToZone(ZoneId zone) {
     TriggerZoneBanner(zone);
     UpdateProximityPrompts();
     story.Observe(BuildStorySnapshot());
+    SnapRenderInterpolation();
 }
 
 void WorldContext::BeginZoneInterlude(ZoneId to_zone, TileCoord arrival_spawn_tile) {
@@ -1952,6 +1962,7 @@ void WorldContext::CommitZoneSwap() {
     interlude.swap_committed = true;
     UpdateProximityPrompts();
     story.Observe(BuildStorySnapshot());
+    SnapRenderInterpolation();
 }
 
 void WorldContext::SkipZoneInterlude() {
@@ -2812,7 +2823,21 @@ void WorldContext::RefreshSystemicWorldState() noexcept {
             cr.anchor.x + std::cos(ang) * cr.orbit_radius,
             cr.anchor.y + std::sin(ang * 0.85f) * (cr.orbit_radius * 0.65f)
         };
+        cr.prev_pos = cr.pos;
     }
+}
+
+void WorldContext::CaptureRenderPrevState() noexcept {
+    players.SnapPrevPositions();
+    overworld.prev_camera_target = overworld.camera_target;
+    structure.prev_camera_target = structure.camera_target;
+    for (auto& cr : zone_mechanics.ambient_critters) {
+        cr.prev_pos = cr.pos;
+    }
+}
+
+void WorldContext::SnapRenderInterpolation() noexcept {
+    CaptureRenderPrevState();
 }
 
 void WorldContext::TickAmbientCritters(float dt) noexcept {
@@ -3043,6 +3068,7 @@ EmpiricalScanReading WorldContext::TriggerScan(int player_id) noexcept {
 
 WorldStepResult WorldContext::StepWorld(const AllPlayersInput& input, float dt) {
     EnsureInitialized();
+    CaptureRenderPrevState();
     WorldStepResult out{};
 
     const float safe_dt = (std::isfinite(dt) && dt > 0.0f) ? dt : 0.0f;

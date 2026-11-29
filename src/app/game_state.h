@@ -23,6 +23,7 @@ struct AppContext {
     bool toggle_hard_mode_requested = false;
     bool block_state_input_this_frame = false;
     bool overlay_blocking_input = false;
+    float render_alpha = 1.0f;
 };
 
 class GameState {

@@ -48,6 +48,7 @@ bool PlayerManager::JoinPlayer(int player_id, Vec2 spawn_pos) noexcept {
     }
     p.active = true;
     p.pos = spawn_pos;
+    p.prev_pos = spawn_pos;
     p.vel = {0.0f, 0.0f};
     p.ResetVerticalState();
     return true;
@@ -189,10 +190,17 @@ void PlayerManager::PlaceActivePlayers(Vec2 spawn_pos, float spacing_x) noexcept
     for (auto& p : players_) {
         if (p.active) {
             p.pos = {spawn_pos.x + static_cast<float>(active_idx) * spacing_x, spawn_pos.y};
+            p.prev_pos = p.pos;
             p.vel = {0.0f, 0.0f};
             p.ResetVerticalState();
             ++active_idx;
         }
+    }
+}
+
+void PlayerManager::SnapPrevPositions() noexcept {
+    for (auto& p : players_) {
+        p.prev_pos = p.pos;
     }
 }
 

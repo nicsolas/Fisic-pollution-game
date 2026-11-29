@@ -8,6 +8,7 @@
 namespace eco::app {
 
 class JournalOverlay;
+class OverlayStack;
 
 enum class ParticleQuality : int {
     High = 0,   // 100% (Polline, lucciole, cenere, vapore, raggi solari)
@@ -33,6 +34,7 @@ struct GraphicsSettings {
     bool compact_tutorial = false; // true = avanzamento dialoghi piu' rapido
     int dialogue_speed_index = 1;  // 0: Lento, 1: Normale, 2: Rapido
     bool hard_physics_mode = false; // Modalita' Fisica Pura (Hard Mode): zero tacche/anteprime live
+    int shake_intensity_index = 4;  // 0: 0%, 1: 25%, 2: 50%, 3: 75%, 4: 100%
 
     // Effetti Ambientali granulari (0.0f .. 1.0f)
     float particle_density = 1.0f;       // Densita' particelle globali
@@ -89,6 +91,7 @@ public:
     void OpenPause() noexcept;
     void OpenSettingsDirect() noexcept;
     void Close() noexcept;
+    void CloseTopLayer() noexcept;
     void TriggerSaveFeedback(const char* message = "Partita salvata!") noexcept;
 
     [[nodiscard]] bool IsOpen() const noexcept { return is_open_; }
@@ -99,7 +102,8 @@ public:
     bool UpdateAndHandleInput(
         AppContext& ctx,
         GraphicsSettings& settings,
-        JournalOverlay* journal = nullptr);
+        JournalOverlay* journal = nullptr,
+        OverlayStack* overlay_stack = nullptr);
 
     // Disegna l'overlay del Menu di Pausa o delle Impostazioni in spazio virtuale 1280x720,
     // piu' l'eventuale badge FPS in alto a destra e il toast di salvataggio.

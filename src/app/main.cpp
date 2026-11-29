@@ -18,13 +18,16 @@
 #endif
 
 #include "app/audio/audio_engine.h"
+#include "app/calibration_ui.h"
 #include "app/game_state_manager.h"
 #include "app/gpu_selector.h"
 #include "app/intro_state.h"
+#include "app/overlay_stack.h"
 #include "app/overworld_state.h"
 #include "app/pause_settings_menu.h"
 #include "app/raylib_input.h"
 #include "app/render/app_icon_data.h"
+#include "app/render/game_feel.h"
 #include "app/render/ui_style.h"
 #include "app/story_ui.h"
 #include "app/structure_state.h"
@@ -742,6 +745,8 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
     eco::app::AudioEngine audio;
     audio.Init(opt.mute);
     eco::app::SetGlobalAudioEngine(&audio);
+    eco::app::GameFeelSystem game_feel;
+    eco::app::SetGlobalGameFeel(&game_feel);
     RenderTexture2D canvas = LoadRenderTexture(eco::kWindowWidth, eco::kWindowHeight);
     SetTextureFilter(canvas.texture, TEXTURE_FILTER_BILINEAR);
 
@@ -765,6 +770,7 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
         eco::app::ApplyGraphicsSettingsToRuntime(graphics_settings);
         eco::app::PauseSettingsMenu pause_menu{};
         eco::app::JournalOverlay journal{};
+        eco::app::OverlayStack overlay_stack{};
 
         world.EnsureInitialized();
         world.guidance_mode = static_cast<eco::GuidanceAssistMode>(
@@ -966,28 +972,31 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                 SetMouseScale(1.0f / scale, 1.0f / scale);
             }
 
-            const bool paused = pause_menu.UpdateAndHandleInput(ctx, graphics_settings, &journal);
+            overlay_stack.SyncFromState(ctx, pause_menu, journal);
+            const bool paused =
+                pause_menu.UpdateAndHandleInput(ctx, graphics_settings, &journal, &overlay_stack);
             if (state_manager.ApplyPendingTransition()) {
                 pending_input = {};
                 ctx_input = {};
                 stepper.accumulator = 0.0f;
+                ctx.render_alpha = 1.0f;
             }
 
+            overlay_stack.SyncFromState(ctx, pause_menu, journal);
             bool in_gameplay_state = false;
             if (state_manager.HasActiveState()) {
                 const std::string_view sname(state_manager.CurrentState()->Name());
                 in_gameplay_state = (sname == "OverworldState" || sname == "StructureState");
             }
-            const bool allow_journal_open =
-                !paused && in_gameplay_state && !world.calibration_modal.is_open &&
-                !world.workshop_blackboard_open && !world.workshop_fast_travel_open &&
-                !world.interlude.active;
+            const bool allow_journal_open = overlay_stack.CanOpenJournal(ctx, in_gameplay_state);
             const bool journal_open =
                 paused ? journal.IsOpen() : journal.UpdateAndHandleInput(ctx, allow_journal_open);
-            ctx.overlay_blocking_input = paused || journal_open;
+            overlay_stack.SyncFromState(ctx, pause_menu, journal);
+            const bool overlay_blocks_world = overlay_stack.BlocksWorldSimulation();
+            ctx.overlay_blocking_input = overlay_blocks_world;
 
             const float frame_dt = GetFrameTime();
-            if (!paused && !journal_open) {
+            if (!overlay_blocks_world) {
                 if (ctx.block_state_input_this_frame) {
                     ctx.block_state_input_this_frame = false;
                     pending_input = {};
@@ -1002,15 +1011,47 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                         state_manager.Update(frame_dt);
                         pending_input = {};
                         stepper.accumulator = 0.0f;
+                        ctx.render_alpha = 1.0f;
                     } else {
-                        const eco::AllPlayersInput sampled = eco::app::PollRaylibInput();
+                        const bool modal_was_open_before_step = world.calibration_modal.is_open;
+                        const bool workshop_was_open_before_step =
+                            world.workshop_blackboard_open || world.workshop_fast_travel_open;
+                        eco::AllPlayersInput sampled = eco::app::PollRaylibInput();
+                        if (modal_was_open_before_step || workshop_was_open_before_step) {
+                            // In modalita' finestra, la navigazione a focus (D-Pad/Stick/Frecce/Slider/Conferma)
+                            // e' gestita da UpdateCalibrationAndWorkshopUiInput per evitare corse a 60 Hz.
+                            sampled.players[0].slider_delta = 0.0f;
+                            sampled.players[0].aux_slider_delta = 0.0f;
+                            sampled.players[0].confirm_pressed = false;
+                        }
                         eco::LatchFrameInput(pending_input, sampled);
 
-                        const int steps = stepper.Accumulate(frame_dt);
-                        for (int s = 0; s < steps; ++s) {
-                            ctx_input = pending_input;
-                            state_manager.Update(stepper.fixed_dt);
-                            eco::ConsumePressedEdges(pending_input);
+                        if (!game_feel.IsHitStopActive()) {
+                            const int steps = stepper.Accumulate(frame_dt);
+                            for (int s = 0; s < steps; ++s) {
+                                ctx_input = pending_input;
+                                state_manager.Update(stepper.fixed_dt);
+                                eco::ConsumePressedEdges(pending_input);
+                            }
+                            ctx.render_alpha = stepper.Alpha();
+                        }
+
+                        const eco::app::CalibrationUiUpdateResult cal_ui =
+                            eco::app::UpdateCalibrationAndWorkshopUiInput(
+                                world,
+                                frame_dt,
+                                true,
+                                modal_was_open_before_step);
+                        if (cal_ui.fast_traveled_to_overworld &&
+                            state_manager.HasActiveState() &&
+                            std::string_view(state_manager.CurrentState()->Name()) == "StructureState") {
+                            world.returning_from_structure = false;
+                            state_manager.RequestTransition(std::make_unique<eco::app::OverworldState>(ctx));
+                            state_manager.ApplyPendingTransition();
+                            pending_input = {};
+                            ctx_input = {};
+                            stepper.accumulator = 0.0f;
+                            ctx.render_alpha = 1.0f;
                         }
                     }
 
@@ -1026,12 +1067,16 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                 }
             } else {
                 pending_input = {};
+                (void)eco::app::UpdateCalibrationAndWorkshopUiInput(world, frame_dt, false, false);
             }
 
             const std::string_view active_state_name =
                 state_manager.HasActiveState()
                     ? std::string_view(state_manager.CurrentState()->Name())
                     : std::string_view{};
+            const bool now_in_gameplay =
+                (active_state_name == "OverworldState" || active_state_name == "StructureState");
+            game_feel.Update(world, frame_dt, now_in_gameplay, paused || journal_open);
             audio.SyncAndUpdate(
                 frame_dt,
                 world,
@@ -1041,8 +1086,6 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
                 static_cast<int>(journal.ActiveTab()));
 
             // Salvataggio automatico in gameplay reale (mai durante --smoke-frames)
-            const bool now_in_gameplay =
-                (active_state_name == "OverworldState" || active_state_name == "StructureState");
             if (smoke_frames < 0 && now_in_gameplay && !world.interlude.active) {
                 const int cur_monuments = world.ActivatedMonumentsCount();
                 const int cur_relics = world.collectibles.CollectedCount();
@@ -1081,15 +1124,6 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
             journal.DrawOverlay(ctx);
             pause_menu.DrawOverlay(ctx, graphics_settings);
             EndTextureMode();
-
-            // Se un click mouse nel Tavolo Geodetico (Draw) ha eseguito il Viaggio Rapido verso l'Overworld,
-            // sincronizza subito lo stato attivo in GameStateManager senza sovrascrivere la zona di destinazione.
-            if (state_manager.HasActiveState() &&
-                std::string_view(state_manager.CurrentState()->Name()) == "StructureState" &&
-                world.current_mode == eco::GameMode::Overworld) {
-                world.returning_from_structure = false;
-                state_manager.RequestTransition(std::make_unique<eco::app::OverworldState>(ctx));
-            }
 
             BeginDrawing();
             rlViewport(0, 0, fb_w, fb_h);
@@ -1131,6 +1165,7 @@ int RunWindowed(const WindowedOptions& opt, int argc, char** argv) {
     }
 
     UnloadRenderTexture(canvas);
+    eco::app::SetGlobalGameFeel(nullptr);
     audio.Shutdown();
     eco::app::ShutdownUiFont();
     CloseWindow();

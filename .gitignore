@@ -19,3 +19,6 @@ screenshot*.png
 
 # Local saves and user display/GPU settings
 saves/
+
+# Local Agent Skills
+.agents/

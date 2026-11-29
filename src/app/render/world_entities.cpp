@@ -1,6 +1,7 @@
 #include "app/render/world_entities.h"
 
 #include <raylib.h>
+#include <rlgl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "app/raylib_input.h"
+#include "app/render/game_feel.h"
 #include "app/render/palette.h"
 #include "app/render/ui_style.h"
 #include "core/collectible.h"
@@ -51,6 +53,65 @@ namespace eco::app {
         out.pop_back();
     }
     return out + "..";
+}
+
+const char* FitModalTextFast(
+    std::string_view text,
+    int max_width_px,
+    int font_size) noexcept {
+    static constexpr std::size_t kRingSlots = 8;
+    static constexpr std::size_t kBufCap = 256;
+    static std::array<std::array<char, kBufCap>, kRingSlots> s_ring{};
+    static std::size_t s_cursor = 0;
+
+    char* buf = s_ring[s_cursor].data();
+    s_cursor = (s_cursor + 1) % kRingSlots;
+
+    if (text.empty() || max_width_px <= 16) {
+        buf[0] = '\0';
+        return buf;
+    }
+
+    const std::size_t copy_len = std::min(text.size(), kBufCap - 3);
+    for (std::size_t i = 0; i < copy_len; ++i) {
+        buf[i] = text[i];
+    }
+    buf[copy_len] = '\0';
+
+    if (MeasureUiText(buf, font_size) <= max_width_px) {
+        return buf;
+    }
+
+    // Ricerca binaria in-place senza alcuna allocazione heap
+    std::size_t lo = 3;
+    std::size_t hi = copy_len;
+    std::size_t best = std::min<std::size_t>(3, copy_len);
+    while (lo <= hi) {
+        const std::size_t mid = lo + (hi - lo) / 2;
+        const char saved0 = buf[mid];
+        const char saved1 = buf[mid + 1];
+        const char saved2 = buf[mid + 2];
+        buf[mid] = '.';
+        buf[mid + 1] = '.';
+        buf[mid + 2] = '\0';
+        const bool fits = (MeasureUiText(buf, font_size) <= max_width_px);
+        buf[mid] = saved0;
+        buf[mid + 1] = saved1;
+        buf[mid + 2] = saved2;
+        if (fits) {
+            best = mid;
+            lo = mid + 1;
+        } else {
+            if (mid == 0) {
+                break;
+            }
+            hi = mid - 1;
+        }
+    }
+    buf[best] = '.';
+    buf[best + 1] = '.';
+    buf[best + 2] = '\0';
+    return buf;
 }
 
 void DrawArrow2D(Vector2 start, Vector2 end, float thickness, Color color) {
@@ -1209,9 +1270,10 @@ void DrawElenaWorkshopStationsWorldSpace(const eco::WorldContext& world) {
 // =============================================================================
 // PROTAGONISTA: ELENA VALLI (e colleghi in co-op locale P1..P4)
 // =============================================================================
-void DrawScientistProtagonist(const eco::Player& p, const eco::WorldContext& world) {
-    const float cx = p.pos.x + p.size.x * 0.5f;
-    const float cy = p.pos.y + p.size.y * 0.5f;
+void DrawScientistProtagonist(const eco::Player& p, const eco::WorldContext& world, float render_alpha) {
+    const eco::Vec2 render_pos = p.InterpolatedPos(render_alpha);
+    const float cx = render_pos.x + p.size.x * 0.5f;
+    const float cy = render_pos.y + p.size.y * 0.5f;
     const float speed = std::hypot(p.vel.x, (world.current_mode == eco::GameMode::Structure) ? p.y_velocity : p.vel.y);
     const float walk_bob = (speed > 5.0f) ? std::sin(world.sim_time * 15.0f + static_cast<float>(p.player_id)) * 2.1f : 0.0f;
     const float stride = (speed > 5.0f) ? std::sin(world.sim_time * 15.0f + static_cast<float>(p.player_id)) * 5.0f : 0.0f;
@@ -1241,17 +1303,32 @@ void DrawScientistProtagonist(const eco::Player& p, const eco::WorldContext& wor
         }
     }
 
-    // Ombra morbida a terra
+    const SquashScale sq = (GetGlobalGameFeel() != nullptr)
+                               ? GetGlobalGameFeel()->PlayerSquash(p.player_id)
+                               : SquashScale{1.0f, 1.0f};
+    const float foot_y = render_pos.y + p.size.y;
+
+    // Ombra morbida a terra (si allarga leggermente nello squash di atterraggio)
     DrawEllipse(
         static_cast<int>(cx),
-        static_cast<int>(p.pos.y + p.size.y + 1.5f),
-        13.5f,
+        static_cast<int>(foot_y + 1.5f),
+        13.5f * sq.x,
         5.0f,
         Color{0, 0, 0, 128});
 
+    // Deformazione elastica Squash & Stretch ancorata alla base dei piedi (solo rendering)
+    const bool apply_squash =
+        (std::fabs(sq.x - 1.0f) > 0.001f || std::fabs(sq.y - 1.0f) > 0.001f);
+    if (apply_squash) {
+        rlPushMatrix();
+        rlTranslatef(cx, foot_y, 0.0f);
+        rlScalef(sq.x, sq.y, 1.0f);
+        rlTranslatef(-cx, -foot_y, 0.0f);
+    }
+
     // Stivali da cammino animati
-    DrawLineEx({cx - 4.5f, cy + 5.0f}, {cx - 4.5f - stride, p.pos.y + p.size.y}, 4.2f, Color{54, 42, 34, 255});
-    DrawLineEx({cx + 4.5f, cy + 5.0f}, {cx + 4.5f + stride, p.pos.y + p.size.y}, 4.2f, Color{54, 42, 34, 255});
+    DrawLineEx({cx - 4.5f, cy + 5.0f}, {cx - 4.5f - stride, render_pos.y + p.size.y}, 4.2f, Color{54, 42, 34, 255});
+    DrawLineEx({cx + 4.5f, cy + 5.0f}, {cx + 4.5f + stride, render_pos.y + p.size.y}, 4.2f, Color{54, 42, 34, 255});
 
     // Borsa da cartografa in cuoio con pergamena arrotolata e spia della fase percettiva
     const float pack_x = (dir_x >= 0.0f) ? (cx - 13.0f) : (cx + 6.0f);
@@ -1345,6 +1422,10 @@ void DrawScientistProtagonist(const eco::Player& p, const eco::WorldContext& wor
     DrawRectangleLines(static_cast<int>(lens_x), static_cast<int>(head_y - 2.0f), 9, 4, pal::kBronzeDark);
     const float glint = 0.5f + 0.5f * std::sin(world.sim_time * 4.2f + static_cast<float>(p.player_id));
     DrawCircleV({lens_x + 2.5f + glint * 3.5f, head_y - 0.5f}, 1.2f, pal::WithAlpha(RAYWHITE, static_cast<unsigned char>(160 + 85 * glint)));
+
+    if (apply_squash) {
+        rlPopMatrix();
+    }
 
     if (p.player_id > 0) {
         DrawTextShadow(

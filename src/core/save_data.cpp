@@ -988,6 +988,7 @@ bool LoadWorldFromFile(WorldContext& world, const std::string& path) {
     world.story.RestoreSavedState(fired, std::move(history), world.BuildStorySnapshot());
     world.loaded_from_save = true;
     world.UpdateProximityPrompts();
+    world.SnapRenderInterpolation();
     return true;
 }
 

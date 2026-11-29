@@ -329,24 +329,25 @@ ControllerProfileConfig DefaultBindingsFor(ControllerType type) noexcept {
     ControllerProfileConfig cfg{};
     if (type == ControllerType::Switch) {
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Jump)] = GamepadButtonCode::FaceDown;     // B
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Interact)] = GamepadButtonCode::FaceRight;// A
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Scan)] = GamepadButtonCode::FaceLeft;     // Y
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Interact)] = GamepadButtonCode::FaceLeft; // Y (separato da Cancel)
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Scan)] = GamepadButtonCode::FaceUp;       // X
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Sprint)] = GamepadButtonCode::LB;         // L
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Confirm)] = GamepadButtonCode::FaceRight; // A
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Cancel)] = GamepadButtonCode::FaceDown;   // B
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Bypass)] = GamepadButtonCode::FaceUp;     // X
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Cancel)] = GamepadButtonCode::FaceDown;   // B (solo Annulla/Chiudi)
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Bypass)] = GamepadButtonCode::RB;         // R
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Pause)] = GamepadButtonCode::MiddleRight; // +
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Journal)] = GamepadButtonCode::MiddleLeft;// -
         cfg.bindings[static_cast<std::size_t>(GamepadAction::HudPhase)] = GamepadButtonCode::R3;       // RS
     } else {
-        // Xbox & PlayStation
+        // Xbox & PlayStation: FaceDown = Jump/Confirm (A/X), FaceLeft = Interact (X/Quad),
+        // FaceUp = Scan (Y/Tri), FaceRight = Cancel dedicato (B/O), RB = Bypass (RB/R1)
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Jump)] = GamepadButtonCode::FaceDown;     // A / X
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Interact)] = GamepadButtonCode::FaceRight;// B / O
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Scan)] = GamepadButtonCode::FaceLeft;     // X / Sq
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Interact)] = GamepadButtonCode::FaceLeft; // X / Quad
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Scan)] = GamepadButtonCode::FaceUp;       // Y / Tri
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Sprint)] = GamepadButtonCode::LB;         // LB / L1
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Confirm)] = GamepadButtonCode::FaceDown;  // A / X
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Cancel)] = GamepadButtonCode::FaceRight;  // B / O
-        cfg.bindings[static_cast<std::size_t>(GamepadAction::Bypass)] = GamepadButtonCode::FaceUp;     // Y / Tri
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Cancel)] = GamepadButtonCode::FaceRight;  // B / O (solo Annulla/Chiudi)
+        cfg.bindings[static_cast<std::size_t>(GamepadAction::Bypass)] = GamepadButtonCode::RB;         // RB / R1
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Pause)] = GamepadButtonCode::MiddleRight; // Start / Opt
         cfg.bindings[static_cast<std::size_t>(GamepadAction::Journal)] = GamepadButtonCode::MiddleLeft;// View / Share
         cfg.bindings[static_cast<std::size_t>(GamepadAction::HudPhase)] = GamepadButtonCode::R3;       // RS / R3

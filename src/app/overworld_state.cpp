@@ -8,6 +8,7 @@
 
 #include "app/calibration_ui.h"
 #include "app/game_state_manager.h"
+#include "app/render/game_feel.h"
 #include "app/render/palette.h"
 #include "app/render/particles.h"
 #include "app/render/procedural_art.h"
@@ -43,6 +44,7 @@ void OverworldState::OnEnter() {
         ctx_.world.current_zone = ctx_.world.overworld.active_zone;
         ctx_.world.UpdateProximityPrompts();
     }
+    ctx_.world.SnapRenderInterpolation();
 }
 
 void OverworldState::OnExit() {}
@@ -83,9 +85,10 @@ void OverworldState::Draw() {
     ClearBackground(pal::WorldColor(pal::kSickSky, pal::kHealthySky, poll));
 
     const eco::Tilemap& tilemap = ctx_.world.overworld.tilemap;
+    const float alpha = eco::Clamp(ctx_.render_alpha, 0.0f, 1.0f);
     const float half_w = static_cast<float>(eco::kWindowWidth) * 0.5f;
     const float half_h = static_cast<float>(eco::kWindowHeight) * 0.5f;
-    const eco::Vec2 raw_cam = ctx_.world.overworld.camera_target;
+    const eco::Vec2 raw_cam = ctx_.world.overworld.InterpolatedCameraTarget(alpha);
     const float cam_x = eco::Clamp(
         raw_cam.x,
         half_w,
@@ -95,45 +98,38 @@ void OverworldState::Draw() {
         half_h,
         std::max(half_h, tilemap.WorldHeight() - half_h));
 
-    // Micro-vibrazione diegetica per Impulso di Prova (RunTrial) o regime RiskyEfficient
-    float shake_amp = 0.0f;
-    if (ctx_.world.trial_pulse_timer > 0.01f) {
-        shake_amp = std::max(shake_amp, 1.55f * std::clamp(ctx_.world.trial_pulse_timer / 1.25f, 0.0f, 1.0f));
-    }
-    if (ctx_.world.ActiveMachine().approach == eco::CalibrationApproach::RiskyEfficient) {
-        shake_amp = std::max(shake_amp, 0.65f);
-    }
-    const float t = ctx_.world.sim_time;
-    const float shake_x = (shake_amp > 0.01f) ? (std::sin(t * 43.0f) * shake_amp) : 0.0f;
-    const float shake_y = (shake_amp > 0.01f) ? (std::cos(t * 57.0f) * shake_amp * 0.85f) : 0.0f;
+    // Trauma-based screen shake (decadimento quadratico trauma^2 e scala di accessibilita')
+    const eco::Vec2 shake = (GetGlobalGameFeel() != nullptr)
+                                ? GetGlobalGameFeel()->CameraShakeOffset()
+                                : eco::Vec2{0.0f, 0.0f};
 
     Camera2D camera{};
-    camera.target = Vector2{cam_x + shake_x, cam_y + shake_y};
+    camera.target = Vector2{cam_x + shake.x, cam_y + shake.y};
     camera.offset = Vector2{half_w, half_h};
     camera.rotation = 0.0f;
     camera.zoom = 1.0f;
 
     BeginMode2D(camera);
 
-    // Sincronizza temporaneamente il target camera per il viewport culling della mappa di zona
-    // senza alterare lo stato della simulazione.
-    ctx_.world.overworld.camera_target = eco::Vec2{cam_x, cam_y};
-
     // 1. Mappa procedurale della zona attiva (pavimentazione, canali, meccaniche a terra, varchi)
-    DrawOverworldProceduralMap(ctx_.world);
+    const eco::Vec2 clamped_cam{cam_x, cam_y};
+    DrawOverworldProceduralMap(ctx_.world, clamped_cam);
 
     // 2. Flora diversificata per bioma, colonne, lanterne, affreschi e meccaniche 2D di zona
-    DrawOverworldProceduralProps(ctx_.world);
-
-    ctx_.world.overworld.camera_target = raw_cam;
+    DrawOverworldProceduralProps(ctx_.world, clamped_cam, alpha);
 
     // 3. Condotte armoniche, monumenti fisici, reliquie collezionabili, NPC e Trama Geodetica
     DrawSceneMachineAndOverlaysWorldSpace(ctx_.world);
 
+    // 3b. Particelle leggere di polvere ai piedi (scatti / cambi di direzione)
+    if (const GameFeelSystem* feel = GetGlobalGameFeel(); feel != nullptr) {
+        feel->DrawDustParticles();
+    }
+
     // 4. Tutti gli esploratori attivi (Elena Valli + eventuali colleghi in co-op locale)
     for (const eco::Player* ap : ctx_.players.ActivePlayers()) {
         if (ap != nullptr && ap->active) {
-            DrawScientistProtagonist(*ap, ctx_.world);
+            DrawScientistProtagonist(*ap, ctx_.world, alpha);
         }
     }
 

@@ -118,6 +118,49 @@ struct FastRng {
     return snd;
 }
 
+[[nodiscard]] std::vector<std::uint8_t> BuildWavMemoryBuffer(const std::vector<float>& samples) {
+    const std::uint32_t frame_count = static_cast<std::uint32_t>(samples.size());
+    if (frame_count == 0) {
+        return {};
+    }
+    const std::uint32_t data_bytes = frame_count * sizeof(std::int16_t);
+    const std::uint32_t riff_size = 36u + data_bytes;
+    const std::uint32_t byte_rate = static_cast<std::uint32_t>(kSampleRate) * sizeof(std::int16_t);
+
+    std::vector<std::uint8_t> wav(44u + data_bytes);
+    auto write_u16 = [&](std::size_t off, std::uint16_t v) noexcept {
+        wav[off + 0] = static_cast<std::uint8_t>(v & 0xFFu);
+        wav[off + 1] = static_cast<std::uint8_t>((v >> 8) & 0xFFu);
+    };
+    auto write_u32 = [&](std::size_t off, std::uint32_t v) noexcept {
+        wav[off + 0] = static_cast<std::uint8_t>(v & 0xFFu);
+        wav[off + 1] = static_cast<std::uint8_t>((v >> 8) & 0xFFu);
+        wav[off + 2] = static_cast<std::uint8_t>((v >> 16) & 0xFFu);
+        wav[off + 3] = static_cast<std::uint8_t>((v >> 24) & 0xFFu);
+    };
+
+    std::memcpy(wav.data() + 0, "RIFF", 4);
+    write_u32(4, riff_size);
+    std::memcpy(wav.data() + 8, "WAVE", 4);
+    std::memcpy(wav.data() + 12, "fmt ", 4);
+    write_u32(16, 16u); // PCM fmt chunk size
+    write_u16(20, 1u);  // AudioFormat = PCM
+    write_u16(22, 1u);  // NumChannels = Mono
+    write_u32(24, static_cast<std::uint32_t>(kSampleRate));
+    write_u32(28, byte_rate);
+    write_u16(32, 2u);  // BlockAlign = 2 bytes
+    write_u16(34, 16u); // BitsPerSample = 16
+    std::memcpy(wav.data() + 36, "data", 4);
+    write_u32(40, data_bytes);
+
+    for (std::uint32_t i = 0; i < frame_count; ++i) {
+        const float limited = std::clamp(SoftLimitSample(samples[i]), -0.98f, 0.98f);
+        const auto pcm = static_cast<std::int16_t>(std::lround(limited * 32767.0f));
+        write_u16(44u + static_cast<std::size_t>(i) * 2u, static_cast<std::uint16_t>(pcm));
+    }
+    return wav;
+}
+
 [[nodiscard]] std::vector<float> SynthFootstepStone() {
     constexpr float kDur = 0.085f;
     const int n = static_cast<int>(kDur * kSampleRate);
@@ -973,9 +1016,11 @@ enum class NatureLayer : int {
 struct AudioEngine::Impl {
     std::array<Sound, static_cast<std::size_t>(SfxId::Count)> sfx{};
     std::array<float, static_cast<std::size_t>(SfxId::Count)> sfx_cooldowns{};
-    std::array<Sound, static_cast<std::size_t>(MusicLayer::Count)> music{};
+    std::array<std::vector<std::uint8_t>, static_cast<std::size_t>(MusicLayer::Count)> music_wav{};
+    std::array<Music, static_cast<std::size_t>(MusicLayer::Count)> music{};
     std::array<float, static_cast<std::size_t>(MusicLayer::Count)> music_vol{};
-    std::array<Sound, static_cast<std::size_t>(NatureLayer::Count)> nature{};
+    std::array<std::vector<std::uint8_t>, static_cast<std::size_t>(NatureLayer::Count)> nature_wav{};
+    std::array<Music, static_cast<std::size_t>(NatureLayer::Count)> nature{};
     std::array<float, static_cast<std::size_t>(NatureLayer::Count)> nature_vol{};
 
     // Stato osservato per attivare automaticamente i suoni di interazione
@@ -1100,14 +1145,30 @@ void AudioEngine::Init(bool silent_mode) {
 
     for (int i = 0; i < static_cast<int>(MusicLayer::Count); ++i) {
         const auto layer = static_cast<MusicLayer>(i);
-        impl_->music[static_cast<std::size_t>(i)] = BuildSoundFromSamples(SynthMusicLoop(layer), true);
-        impl_->music_vol[static_cast<std::size_t>(i)] = 0.0f;
+        const auto idx = static_cast<std::size_t>(i);
+        impl_->music_wav[idx] = BuildWavMemoryBuffer(SynthMusicLoop(layer));
+        if (!impl_->music_wav[idx].empty()) {
+            impl_->music[idx] = LoadMusicStreamFromMemory(
+                ".wav",
+                impl_->music_wav[idx].data(),
+                static_cast<int>(impl_->music_wav[idx].size()));
+            impl_->music[idx].looping = true;
+        }
+        impl_->music_vol[idx] = 0.0f;
     }
 
     for (int i = 0; i < static_cast<int>(NatureLayer::Count); ++i) {
         const auto layer = static_cast<NatureLayer>(i);
-        impl_->nature[static_cast<std::size_t>(i)] = BuildSoundFromSamples(SynthNatureLoop(layer), true);
-        impl_->nature_vol[static_cast<std::size_t>(i)] = 0.0f;
+        const auto idx = static_cast<std::size_t>(i);
+        impl_->nature_wav[idx] = BuildWavMemoryBuffer(SynthNatureLoop(layer));
+        if (!impl_->nature_wav[idx].empty()) {
+            impl_->nature[idx] = LoadMusicStreamFromMemory(
+                ".wav",
+                impl_->nature_wav[idx].data(),
+                static_cast<int>(impl_->nature_wav[idx].size()));
+            impl_->nature[idx].looping = true;
+        }
+        impl_->nature_vol[idx] = 0.0f;
     }
 
     ready_ = true;
@@ -1125,16 +1186,16 @@ void AudioEngine::Shutdown() {
                     UnloadSound(s);
                 }
             }
-            for (Sound& m : impl_->music) {
+            for (Music& m : impl_->music) {
                 if (m.frameCount > 0) {
-                    StopSound(m);
-                    UnloadSound(m);
+                    StopMusicStream(m);
+                    UnloadMusicStream(m);
                 }
             }
-            for (Sound& n : impl_->nature) {
+            for (Music& n : impl_->nature) {
                 if (n.frameCount > 0) {
-                    StopSound(n);
-                    UnloadSound(n);
+                    StopMusicStream(n);
+                    UnloadMusicStream(n);
                 }
             }
         }
@@ -1433,36 +1494,38 @@ void AudioEngine::SyncAndUpdate(
         for (std::size_t i = 0; i < impl_->music.size(); ++i) {
             float& cur = impl_->music_vol[i];
             cur += (music_target[i] - cur) * blend;
-            Sound& snd = impl_->music[i];
-            if (snd.frameCount == 0) {
+            Music& mus = impl_->music[i];
+            if (mus.frameCount == 0) {
                 continue;
             }
             const float final_vol = cur * music_volume_;
             if (final_vol > 0.008f) {
-                SetSoundVolume(snd, std::clamp(final_vol, 0.0f, 1.0f));
-                if (!IsSoundPlaying(snd)) {
-                    PlaySound(snd);
+                ::SetMusicVolume(mus, std::clamp(final_vol, 0.0f, 1.0f));
+                if (!IsMusicStreamPlaying(mus)) {
+                    PlayMusicStream(mus);
                 }
-            } else if (IsSoundPlaying(snd)) {
-                StopSound(snd);
+                UpdateMusicStream(mus);
+            } else if (IsMusicStreamPlaying(mus)) {
+                StopMusicStream(mus);
             }
         }
 
         for (std::size_t i = 0; i < impl_->nature.size(); ++i) {
             float& cur = impl_->nature_vol[i];
             cur += (nature_target[i] - cur) * blend;
-            Sound& snd = impl_->nature[i];
-            if (snd.frameCount == 0) {
+            Music& nat = impl_->nature[i];
+            if (nat.frameCount == 0) {
                 continue;
             }
             const float final_vol = cur * ambient_volume_;
             if (final_vol > 0.008f) {
-                SetSoundVolume(snd, std::clamp(final_vol, 0.0f, 1.0f));
-                if (!IsSoundPlaying(snd)) {
-                    PlaySound(snd);
+                ::SetMusicVolume(nat, std::clamp(final_vol, 0.0f, 1.0f));
+                if (!IsMusicStreamPlaying(nat)) {
+                    PlayMusicStream(nat);
                 }
-            } else if (IsSoundPlaying(snd)) {
-                StopSound(snd);
+                UpdateMusicStream(nat);
+            } else if (IsMusicStreamPlaying(nat)) {
+                StopMusicStream(nat);
             }
         }
     }

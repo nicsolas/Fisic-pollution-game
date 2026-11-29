@@ -225,11 +225,16 @@ struct AmbientCritter {
     bool active = false;
     CritterKind kind = CritterKind::Swallow;
     Vec2 pos{0.0f, 0.0f};
+    Vec2 prev_pos{0.0f, 0.0f};
     Vec2 anchor{0.0f, 0.0f};
     Vec2 velocity{0.0f, 0.0f};
     float orbit_radius = 36.0f;
     float phase = 0.0f;
     float speed = 1.4f;
+
+    [[nodiscard]] Vec2 InterpolatedPos(float alpha) const noexcept {
+        return LerpVec2(prev_pos, pos, Clamp(alpha, 0.0f, 1.0f));
+    }
 };
 
 enum class RemoteTargetKind : int {
@@ -425,12 +430,17 @@ struct OverworldSim {
     Vec2 spawn_point{0.0f, 0.0f};
     Vec2 portal_exit_spawn{0.0f, 0.0f};
     Vec2 camera_target{0.0f, 0.0f};
+    Vec2 prev_camera_target{0.0f, 0.0f};
     float portal_cooldown_timer = 0.0f;
     bool portal_reentry_locked = false;
     float gateway_cooldown_timer = 0.0f;
     bool gateway_reentry_locked = false;
     int zone_swaps_count = 0;
     bool initialized = false;
+
+    [[nodiscard]] Vec2 InterpolatedCameraTarget(float alpha) const noexcept {
+        return LerpVec2(prev_camera_target, camera_target, Clamp(alpha, 0.0f, 1.0f));
+    }
 
     void InitializeDefault();
     void LoadZone(ZoneId zone, std::optional<TileCoord> arrival_tile = std::nullopt);
@@ -472,9 +482,14 @@ struct StructureSim {
     std::array<StructurePuzzleState, static_cast<std::size_t>(StructureId::Count)> saved_puzzles{};
     Vec2 spawn_point{0.0f, 0.0f};
     Vec2 camera_target{0.0f, 0.0f};
+    Vec2 prev_camera_target{0.0f, 0.0f};
     float portal_cooldown_timer = 0.0f;
     bool portal_reentry_locked = false;
     bool initialized = false;
+
+    [[nodiscard]] Vec2 InterpolatedCameraTarget(float alpha) const noexcept {
+        return LerpVec2(prev_camera_target, camera_target, Clamp(alpha, 0.0f, 1.0f));
+    }
 
     void InitializeDefault();
     void SyncActivePuzzleToSaved() noexcept;
@@ -665,6 +680,34 @@ struct WorldContext {
     [[nodiscard]] bool CanFastTravelTo(ZoneId zone) const noexcept;
     bool ExecuteWorkshopFastTravel(ZoneId target_zone);
     [[nodiscard]] std::vector<ObservationNode> GetEmpiricalNodesForMachine(MachineType type) const;
+    template <typename Fn>
+    void ForEachEmpiricalNodeForMachine(MachineType type, Fn&& fn) const {
+        const ZoneId target_zone = MachineZone(type);
+        for (const auto& node : zone_mechanics.observation_nodes) {
+            if (node.zone == target_zone) {
+                fn(node);
+            }
+        }
+        auto visit_struct_nodes = [&](StructureId sid) {
+            const bool use_live =
+                (current_mode == GameMode::Structure &&
+                 active_structure == sid &&
+                 !structure.puzzle.observation_nodes.empty());
+            const auto& src_nodes =
+                use_live ? structure.puzzle.observation_nodes
+                         : structure.saved_puzzles[static_cast<std::size_t>(sid)].observation_nodes;
+            for (const auto& node : src_nodes) {
+                fn(node);
+            }
+        };
+        if (type == MachineType::HydroTurbine) {
+            visit_struct_nodes(StructureId::HypogeanCisterns);
+        } else if (type == MachineType::PendulumRegulator) {
+            visit_struct_nodes(StructureId::PendulumTower);
+        } else if (type == MachineType::ThermalExchanger) {
+            visit_struct_nodes(StructureId::GeothermalChamber);
+        }
+    }
     [[nodiscard]] static const char* MachineEmpiricalRawDataSummary(MachineType type) noexcept;
     [[nodiscard]] static const char* MachineEmpiricalDerivationHint(MachineType type) noexcept;
     [[nodiscard]] int HardModeMonumentsCount() const noexcept;
@@ -673,6 +716,8 @@ struct WorldContext {
     [[nodiscard]] StorySnapshot BuildStorySnapshot() const noexcept;
 
     void UpdateProximityPrompts() noexcept;
+    void CaptureRenderPrevState() noexcept;
+    void SnapRenderInterpolation() noexcept;
     EmpiricalScanReading TriggerScan(int player_id) noexcept;
     [[nodiscard]] WorldStepResult StepWorld(const AllPlayersInput& input, float dt);
 };

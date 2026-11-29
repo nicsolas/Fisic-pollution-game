@@ -51,6 +51,7 @@ public:
     int player_id = 0;
     bool active = true;
     Vec2 pos{0.0f, 0.0f};
+    Vec2 prev_pos{0.0f, 0.0f};
     Vec2 vel{0.0f, 0.0f};
     Vec2 size{kPlayerWidth, kPlayerHeight};
 
@@ -63,6 +64,10 @@ public:
     float jump_buffer_timer = 0.0f;
 
     ColorRgba color{};
+
+    [[nodiscard]] Vec2 InterpolatedPos(float alpha) const noexcept {
+        return LerpVec2(prev_pos, pos, Clamp(alpha, 0.0f, 1.0f));
+    }
 
     [[nodiscard]] Rect Bounds() const noexcept {
         return {pos.x, pos.y, size.x, size.y};
@@ -116,6 +121,7 @@ public:
 
     [[nodiscard]] Vec2 AverageActivePosition() const noexcept;
     void PlaceActivePlayers(Vec2 spawn_pos, float spacing_x = 0.0f) noexcept;
+    void SnapPrevPositions() noexcept;
 
 private:
     [[nodiscard]] Vec2 AverageActiveTopLeft() const noexcept;
